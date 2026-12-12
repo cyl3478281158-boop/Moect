@@ -12,8 +12,8 @@ import {
   BarList, Heatmap, Ring, Sparkline, StatTile, TrendChart,
   formatDate, formatDateTime, formatDuration, formatNumber, formatPercent, recentDelta,
 } from '@/src/ReportCharts'
-import { renderReportImage } from '@/src/reportImage'
 import type { ReportRange, ReportSettings, SessionReport } from '@/types/report'
+
 
 async function copyText(text: string) {
   try {
@@ -122,17 +122,10 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
     const label = range === 'all' ? '全部时间' : (RANGES.find(item => item.id === range)?.label || '全部时间')
     setExporting(format)
     try {
-      let result: any
-      if (format === 'html') {
-        result = await call('report_export', {
-          format, session: chat.id, name: chat.name, range, range_label: label,
-          include_system: settings.include_system,
-        })
-      } else {
-        const data = await renderReportImage(report, label)
-        if (!data) throw new Error('当前环境无法生成图片')
-        result = await call('report_export', { format, name: chat.name, range_label: label, data })
-      }
+      const result = await call('report_export', {
+        format, session: chat.id, name: chat.name, range, range_label: label,
+        include_system: settings.include_system, hidden,
+      })
       toast.success(format === 'html' ? '已导出 HTML' : '已导出图片', {
         description: result?.filename || '已保存到导出目录',
         action: { label: '打开文件夹', onClick: () => { void call('open_output').catch(() => {}) } },

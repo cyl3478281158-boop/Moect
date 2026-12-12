@@ -81,46 +81,56 @@ def _heatmap_html(hours):
     return f'<div class="heat"><div class="hrow hhead"><b></b>{labels}</div>{rows}</div>'
 
 
-def render_report_html(report, range_label='全部时间'):
+def render_report_html(report, range_label='全部时间', hidden=None):
+    hidden = set(hidden or [])
     summary = report.get('summary') or {}
     is_group = bool(report.get('is_group'))
     name = escape(str(report.get('name') or '聊天报告'))
+
+    def shown(key):
+        return key not in hidden
+
     tiles = [
-        ('活跃天数' if is_group else '共同聊天天数', f'{_num(summary.get("days"))} 天', f'认识 {_num(summary.get("span_days"))} 天'),
-        ('消息总数', _num(summary.get('total')), f'日均 {summary.get("daily_average", 0)} 条'),
-        ('我发出的', _num(summary.get('mine')), _pct(summary.get('mine_ratio'))),
-        ('其他成员发出' if is_group else '对方发出的', _num(summary.get('theirs')), _pct(summary.get('theirs_ratio'))),
-        ('最长连续聊天', f'{_num(summary.get("longest_streak"))} 天', f'覆盖率 {_pct(summary.get("coverage"))}'),
-        ('最长沉默', f'{float(summary.get("longest_silence_days") or 0):g} 天', f'始于 {_date(summary.get("first_time"))}' if summary.get('first_time') else None),
+        ('overview:days', '活跃天数' if is_group else '共同聊天天数', f'{_num(summary.get("days"))} 天', f'认识 {_num(summary.get("span_days"))} 天'),
+        ('overview:total', '消息总数', _num(summary.get('total')), f'日均 {summary.get("daily_average", 0)} 条'),
+        ('overview:mine', '我发出的', _num(summary.get('mine')), _pct(summary.get('mine_ratio'))),
+        ('overview:theirs', '其他成员发出' if is_group else '对方发出的', _num(summary.get('theirs')), _pct(summary.get('theirs_ratio'))),
+        ('overview:streak', '最长连续聊天', f'{_num(summary.get("longest_streak"))} 天', f'覆盖率 {_pct(summary.get("coverage"))}'),
+        ('overview:silence', '最长沉默', f'{float(summary.get("longest_silence_days") or 0):g} 天', f'始于 {_date(summary.get("first_time"))}' if summary.get('first_time') else None),
     ]
     tiles_html = ''.join(
         f'<div class="tile"><span>{escape(label)}</span><b>{escape(value)}</b>{f"<small>{escape(hint)}</small>" if hint else ""}</div>'
-        for label, value, hint in tiles)
+        for key, label, value, hint in tiles if shown(key))
 
     latency = report.get('latency') or {}
     initiative = report.get('initiative') or {}
     bursts = report.get('bursts') or {}
     rhythm = [
-        ('回复时延中位数', _duration(latency.get('median')) if latency.get('samples') else '—',
+        ('rhythm:latency', '回复时延中位数', _duration(latency.get('median')) if latency.get('samples') else '—',
          f'90% 在 {_duration(latency.get("p90"))} 内' if latency.get('samples') else None),
-        ('秒回率', _pct(latency.get('quick_rate')), '1 分钟内回复'),
-        ('谁更常先开口', ('我' if initiative.get('mine', 0) >= initiative.get('theirs', 0) else '对方') if initiative.get('days') else '—',
+        ('rhythm:quick', '秒回率', _pct(latency.get('quick_rate')), '1 分钟内回复'),
+        ('rhythm:initiator', '谁更常先开口', ('我' if initiative.get('mine', 0) >= initiative.get('theirs', 0) else '对方') if initiative.get('days') else '—',
          f'我 {initiative.get("mine", 0)} 天 · {"其他成员" if is_group else "对方"} {initiative.get("theirs", 0)} 天' if initiative.get('days') else None),
-        ('最长一次连聊', _duration(float(bursts.get('minutes') or 0) * 60) if bursts.get('minutes') else '—',
+        ('rhythm:burst', '最长一次连聊', _duration(float(bursts.get('minutes') or 0) * 60) if bursts.get('minutes') else '—',
          f'{_num(bursts.get("messages"))} 条消息' if bursts.get('messages') else None),
-        ('深夜聊天占比', _pct(summary.get('late_night_ratio')), '0 点至 6 点'),
-        ('单日最高', f'{_num((summary.get("peak_day") or {}).get("count"))} 条', (summary.get('peak_day') or {}).get('day') or None),
+        ('rhythm:latenight', '深夜聊天占比', _pct(summary.get('late_night_ratio')), '0 点至 6 点'),
+        ('rhythm:peak', '单日最高', f'{_num((summary.get("peak_day") or {}).get("count"))} 条', (summary.get('peak_day') or {}).get('day') or None),
     ]
     rhythm_html = ''.join(
         f'<div class="tile"><span>{escape(label)}</span><b>{escape(value)}</b>{f"<small>{escape(hint)}</small>" if hint else ""}</div>'
-        for label, value, hint in rhythm)
+        for key, label, value, hint in rhythm if shown(key))
 
     ratio = max(0.0, min(1.0, float(summary.get('mine_ratio') or 0)))
-    ratio_html = (f'<div class="ratio"><div class="ring" style="background:conic-gradient({ACCENT} {ratio * 360:.0f}deg,#e6e0f0 0)">'
+    ratio_html = (f'<div class="card"><div class="ratio"><div class="ring" style="background:conic-gradient({ACCENT} {ratio * 360:.0f}deg,#e6e0f0 0)">'
                   f'<b>{_pct(ratio)}</b></div><div class="rlegend">'
                   f'<p><strong>我 {_num(summary.get("mine"))} 条</strong><span>{"其他成员" if is_group else "对方"} {_num(summary.get("theirs"))} 条</span></p>'
                   f'<p class="bar"><i style="width:{ratio * 100:.1f}%"></i></p>'
-                  f'<small>最近一次聊天 {_date(summary.get("last_time"))}</small></div></div>')
+                  f'<small>最近一次聊天 {_date(summary.get("last_time"))}</small></div></div></div>') if shown('overview:ratio') else ''
+
+    trend_html = (f'<div class="card"><h3>消息趋势</h3>{_trend_svg(report.get("daily"))}</div>') if shown('overview:trend') else ''
+
+    heatmap_html = (f'<div class="card"><h3>节奏与习惯</h3>{_heatmap_html(report.get("heatmap"))}'
+                    f'<div class="grid" style="margin-top:14px">{rhythm_html}</div></div>') if shown('rhythm:heatmap') else ''
 
     types = [item for item in (report.get('types') or []) if int(item.get('count') or 0) > 0][:6]
     top_type = max([int(item.get('count') or 0) for item in types] or [1])
@@ -128,21 +138,24 @@ def render_report_html(report, range_label='全部时间'):
         f'<div class="brow"><span>{escape(str(item.get("label") or ""))}</span>'
         f'<i><b style="width:{max(3, int(item.get("count") or 0) / top_type * 100)}%"></b></i>'
         f'<em>{_num(item.get("count"))}</em></div>' for item in types)
+    types_html = (f'<div class="card"><h3>内容画像</h3><div class="bars">{bars}</div></div>') if types and shown('content:types') else ''
 
     phrases = [item for item in (report.get('phrases') or []) if item.get('text')][:6]
     phrases_html = ''.join(f'<span class="chip">{escape(str(item["text"]))}<small>{_num(item.get("count"))}</small></span>' for item in phrases)
+    phrases_card = (f'<div class="card"><h4>常说口头禅</h4><div class="chips">{phrases_html}</div></div>') if phrases and shown('content:phrases') else ''
+
     milestones = [item for item in (report.get('milestones') or []) if item.get('time')][:4]
     milestones_html = ''.join(
-        f'<div class="ms"><b>第 {_num(item.get("n"))} 条</b><span>{_date(item.get("time"))}</span></div>' for item in milestones)
-    if summary.get('first_time'):
+        f'<div class="ms"><b>第 {_num(item.get("n"))} 条</b><span>{_date(item.get("time"))}</span></div>'
+        for item in milestones if shown(f'milestones:item:{item.get("n")}'))
+    if summary.get('first_time') and shown('milestones:first'):
         milestones_html += f'<div class="ms"><b>{_date(summary.get("first_time"))}</b><span>第一次聊天</span></div>'
+    if summary.get('last_time') and shown('milestones:last'):
+        milestones_html += f'<div class="ms"><b>{_date(summary.get("last_time"))}</b><span>最近一次聊天</span></div>'
+    milestones_card = (f'<div class="card"><h3>里程碑</h3>{milestones_html or "<p class=\'meta\'>暂无里程碑</p>"}</div>') if shown('milestones') else ''
 
-    content_sections = ''
-    if report.get('types') or report.get('phrases'):
-        content_sections = f'<div class="card"><h3>内容画像</h3><div class="bars">{bars}</div>'
-        if phrases_html:
-            content_sections += f'<h4>常说口头禅</h4><div class="chips">{phrases_html}</div>'
-        content_sections += '</div>'
+    overview_any = any(shown(key) for key, _, _, _ in tiles)
+    overview_section = (f'<section><h3>{"群聊概况" if is_group else "关系概况"}</h3><div class="grid">{tiles_html}</div></section>') if overview_any else ''
 
     return f'''<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -199,12 +212,12 @@ footer{{margin-top:22px;font-size:11px;color:{MUTED};text-align:center}}
 <body><div class="page">
 <div class="head"><i></i><div><h1>{name}</h1>
 <div class="meta">{escape(range_label)} · {"群聊" if is_group else "私聊"} · 生成于 {escape(str(report.get("generated_at") or "").replace("T", " "))}</div></div></div>
-<section><h3>{"群聊概况" if is_group else "关系概况"}</h3><div class="grid">{tiles_html}</div></section>
-<div class="card">{ratio_html}</div>
-<div class="card"><h3>消息趋势</h3>{_trend_svg(report.get("daily"))}</div>
-<div class="card"><h3>节奏与习惯</h3>{_heatmap_html(report.get("heatmap"))}
-<div class="grid" style="margin-top:14px">{rhythm_html}</div></div>
-{content_sections}
-<div class="card"><h3>里程碑</h3>{milestones_html or "<p class='meta'>暂无里程碑</p>"}</div>
+{overview_section}
+{ratio_html}
+{trend_html}
+{heatmap_html}
+{types_html}
+{phrases_card}
+{milestones_card}
 <footer>由 Moect 在本机统计 · 数字来自已导出的聊天归档，不含已撤回或未同步的消息</footer>
 </div></body></html>'''

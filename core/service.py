@@ -28,6 +28,7 @@ from .paths import app_data_root, atomic_write_bytes
 from .export_options import export_preferences,is_system_message
 from .stats import session_report,rank_report,resolve_range,normalize_report
 from .report_export import render_report_html
+from .report_image import render_report_image
 from .themes import ACCENT_IDS,palette,accent_choices
 from .archive_packaging import archive_files, public_options, update_options, export_options, package_folder, folder_sizes
 from .diagnostics import ConnectionProblem, environment
@@ -1587,23 +1588,18 @@ class Service:
         if fmt not in ('html','png'):raise ValueError('不支持的导出格式')
         label=str(payload.get('range_label') or '全部时间')[:12]
         name=safe_name(str(payload.get('name') or '聊天报告'))[:40] or '聊天报告'
+        hidden=[str(x) for x in (payload.get('hidden') or []) if x]
         folder=Path(self.config['export_dir'])/'聊天报告'
         folder.mkdir(parents=True,exist_ok=True)
+        data=self.report({'session':payload.get('session'),'name':name,
+                          'range':payload.get('range') or 'all',
+                          'include_system':payload.get('include_system')})
         if fmt=='html':
-            data=self.report({'session':payload.get('session'),'name':name,
-                              'range':payload.get('range') or 'all',
-                              'include_system':payload.get('include_system')})
             target=self._unused_report_file(folder,f'Moect-报告-{name}-{label}.html')
-            target.write_text(render_report_html(data,label),encoding='utf-8')
+            target.write_text(render_report_html(data,label,hidden),encoding='utf-8')
         else:
-            raw=str(payload.get('data') or '')
-            if ',' in raw:raw=raw.split(',',1)[1]
-            try:blob=base64.b64decode(raw,validate=True)
-            except Exception:raise ValueError('图片数据无效') from None
-            if not blob:raise ValueError('图片数据无效')
-            if len(blob)>60*1024*1024:raise ValueError('图片数据过大，请缩小统计范围或稍后重试')
             target=self._unused_report_file(folder,f'Moect-报告-{name}-{label}.png')
-            target.write_bytes(blob)
+            target.write_bytes(render_report_image(data,label,hidden))
         return {'ok':True,'path':str(target),'filename':target.name,'folder':str(folder)}
 
     def _unused_report_file(self,folder,stem):
