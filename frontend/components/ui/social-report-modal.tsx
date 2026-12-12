@@ -1,16 +1,18 @@
 "use client"
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { Dialog, DialogContent, DialogTitle, type DialogTriggerShape } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Loader } from '@/components/ui/loader'
 import { toast } from '@/components/ui/toast'
-import { BarChart3, Copy, MessageSquare, RefreshCw, X } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { BarChart3, Copy, Download, MessageSquare, RefreshCw, X } from 'lucide-react'
 import { call } from '@/src/native'
 import {
   BarList, Heatmap, Ring, Sparkline, StatTile, TrendChart,
   formatDate, formatDateTime, formatDuration, formatNumber, formatPercent, recentDelta,
 } from '@/src/ReportCharts'
+import { renderReportImage } from '@/src/reportImage'
 import type { ReportRange, ReportSettings, SessionReport } from '@/types/report'
 
 async function copyText(text: string) {
@@ -53,6 +55,8 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [recomputing, setRecomputing] = useState(false)
+  const [exporting, setExporting] = useState<'html' | 'png' | null>(null)
+  const [hidden, setHidden] = useState<string[]>([])
   const [nonce, setNonce] = useState(0)
 
   useEffect(() => {
@@ -73,6 +77,8 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
     return () => { current = false }
   }, [open, chat?.id, range, nonce, settings.include_system, settings.show_content])
 
+  useEffect(() => { if (!open) setHidden([]) }, [open])
+
   const recompute = async () => {
     if (!chat || recomputing) return
     setRecomputing(true)
@@ -91,17 +97,64 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
   const copy = async () => {
     if (!report) return
     const summary = report.summary
+    const first = report.initiative.mine >= report.initiative.theirs ? '我' : (report.is_group ? '其他成员' : '对方')
     const lines = [
-      `【${report.name}】聊天报告`,
-      `${report.is_group ? '活跃天数' : '共同聊天'} ${formatNumber(summary.days)} 天 · 消息 ${formatNumber(summary.total)} 条`,
-      `我 ${formatNumber(summary.mine)} 条（${formatPercent(summary.mine_ratio)}）· 对方 ${formatNumber(summary.theirs)} 条（${formatPercent(summary.theirs_ratio)}）`,
-      `认识 ${formatNumber(summary.span_days)} 天 · 最长连续 ${formatNumber(summary.longest_streak)} 天 · 日均 ${summary.daily_average} 条`,
+      `【${report.name}】聊天报告 · ${range === 'all' ? '全部时间' : RANGES.find(item => item.id === range)?.label}`,
+      `${report.is_group ? '活跃天数' : '共同聊天'} ${formatNumber(summary.days)} 天 · 认识 ${formatNumber(summary.span_days)} 天 · 覆盖率 ${formatPercent(summary.coverage)}`,
+      `消息共 ${formatNumber(summary.total)} 条：我 ${formatNumber(summary.mine)} 条（${formatPercent(summary.mine_ratio)}）· ${report.is_group ? '其他成员' : '对方'} ${formatNumber(summary.theirs)} 条（${formatPercent(summary.theirs_ratio)}）`,
+      `最长连续 ${formatNumber(summary.longest_streak)} 天 · 最长沉默 ${summary.longest_silence_days} 天 · 日均 ${summary.daily_average} 条`,
+      `回复时延中位 ${report.latency.samples ? formatDuration(report.latency.median) : '—'} · 秒回率 ${formatPercent(report.latency.quick_rate)}`,
+      `${report.initiative.days ? `${first}更常先开口（我 ${report.initiative.mine} 天 · ${report.is_group ? '其他成员' : '对方'} ${report.initiative.theirs} 天）` : '暂无法判断谁更常先开口'}`,
+      `最长一次连聊 ${report.bursts.minutes ? formatDuration(report.bursts.minutes * 60) : '—'}${report.bursts.messages ? `（${formatNumber(report.bursts.messages)} 条）` : ''}`,
+      `图片/视频/表情 ${formatNumber(summary.media)} 个 · 语音 ${summary.voice_seconds ? formatDuration(summary.voice_seconds) : '—'}`,
+      `单日最高 ${formatNumber(summary.peak_day.count)} 条${summary.peak_day.day ? `（${summary.peak_day.day}）` : ''} · 深夜聊天占比 ${formatPercent(summary.late_night_ratio)}`,
+      report.phrases.length ? `常说口头禅：${report.phrases.slice(0, 3).map(item => `${item.text}×${item.count}`).join('、')}` : '',
+      `第一次聊天 ${formatDate(summary.first_time)} · 最近一次 ${formatDate(summary.last_time)}`,
       '—— 由 Moect 在本机统计',
-    ]
+    ].filter(Boolean)
     const text = lines.join('\n')
     if (await copyText(text)) toast.success('摘要已复制')
     else toast.error('复制失败', { description: '当前环境不允许访问剪贴板' })
   }
+
+  const exportReport = async (format: 'html' | 'png') => {
+    if (!chat || !report || exporting) return
+    const label = range === 'all' ? '全部时间' : (RANGES.find(item => item.id === range)?.label || '全部时间')
+    setExporting(format)
+    try {
+      let result: any
+      if (format === 'html') {
+        result = await call('report_export', {
+          format, session: chat.id, name: chat.name, range, range_label: label,
+          include_system: settings.include_system,
+        })
+      } else {
+        const data = await renderReportImage(report, label)
+        if (!data) throw new Error('当前环境无法生成图片')
+        result = await call('report_export', { format, name: chat.name, range_label: label, data })
+      }
+      toast.success(format === 'html' ? '已导出 HTML' : '已导出图片', {
+        description: result?.filename || '已保存到导出目录',
+        action: { label: '打开文件夹', onClick: () => { void call('open_output').catch(() => {}) } },
+      })
+    } catch (reason) {
+      toast.error('导出失败', { description: (reason as Error)?.message })
+    } finally {
+      setExporting(null)
+    }
+  }
+
+  const hideSection = (key: string, label: string) => {
+    setHidden(list => (list.includes(key) ? list : [...list, key]))
+    toast.info(`已隐藏「${label}」`, {
+      description: '重新打开报告后会恢复显示',
+      action: { label: '撤销', onClick: () => setHidden(list => list.filter(item => item !== key)) },
+    })
+  }
+
+  const sectionProps = (key: string, label: string) => ({
+    onContextMenu: (event: MouseEvent<HTMLElement>) => { event.preventDefault(); hideSection(key, label) },
+  })
 
   const summary = report?.summary
   const empty = !!report && !report.summary.total
@@ -138,7 +191,8 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
         </div> : null}
 
         {!loading && !error && report && summary && !empty ? <>
-          {settings.show_overview ? <section className="report-section">
+          {settings.show_overview && !hidden.includes('overview') ? <section className="report-section"
+            {...sectionProps('overview', report.is_group ? '群聊概况' : '关系概况')}>
             <h4>{report.is_group ? '群聊概况' : '关系概况'}</h4>
             <div className="report-grid report-grid-6">
               <StatTile label={report.is_group ? '活跃天数' : '共同聊天天数'} value={formatNumber(summary.days)} hint={`认识 ${formatNumber(summary.span_days)} 天`} />
@@ -170,7 +224,7 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
             </div>
           </section> : null}
 
-          {settings.show_rhythm ? <section className="report-section">
+          {settings.show_rhythm && !hidden.includes('rhythm') ? <section className="report-section" {...sectionProps('rhythm', '节奏与习惯')}>
             <h4>节奏与习惯</h4>
             <Heatmap hours={report.heatmap} />
             <div className="report-grid report-grid-6 mt-3">
@@ -191,7 +245,7 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
             </div> : null}
           </section> : null}
 
-          {settings.show_content ? <section className="report-section">
+          {settings.show_content && !hidden.includes('content') ? <section className="report-section" {...sectionProps('content', '内容画像')}>
             <h4>内容画像</h4>
             <div className="report-grid">
               <StatTile label="图片 / 视频 / 表情" value={formatNumber(summary.media)} />
@@ -206,7 +260,7 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
             {settings.show_phrases && report.longest.text ? <blockquote className="report-quote">“{report.longest.text}”</blockquote> : null}
           </section> : null}
 
-          {settings.show_milestones ? <section className="report-section">
+          {settings.show_milestones && !hidden.includes('milestones') ? <section className="report-section" {...sectionProps('milestones', '里程碑')}>
             <h4>里程碑</h4>
             <div className="report-milestones">
               {report.milestones.map(item => <div className="report-milestone" key={item.n}>
@@ -217,7 +271,7 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
             </div>
           </section> : null}
 
-          <p className="report-note">统计范围：{range === 'all' ? '全部本地记录' : RANGES.find(item => item.id === range)?.label}。数字来自已导出到本机的聊天归档，删除聊天或更换设备后可能变化。</p>
+          <p className="report-note">统计范围：{range === 'all' ? '全部本地记录' : RANGES.find(item => item.id === range)?.label}。数字来自已导出到本机的聊天归档，删除聊天或更换设备后可能变化。右键任一模块可暂时隐藏，重新打开报告后恢复。</p>
         </> : null}
       </div>
 
@@ -228,6 +282,17 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
             <RefreshCw className={'size-3.5 mr-1.5 ' + (recomputing ? 'animate-spin' : '')} />重新统计
           </Button>
           <Button size="sm" variant="outline" className="rounded-full" onClick={copy} disabled={!report || empty}><Copy className="size-3.5 mr-1.5" />复制摘要</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" className="rounded-full" disabled={!report || empty || exporting !== null}>
+                {exporting ? <Loader size={14} className="mr-1.5" /> : <Download className="size-3.5 mr-1.5" />}导出
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onSelect={() => void exportReport('html')}>导出 HTML</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void exportReport('png')}>导出图片 PNG</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </DialogContent>

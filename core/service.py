@@ -27,6 +27,7 @@ from .version import VERSION,APP_NAME,TUTORIAL_REVISION
 from .paths import app_data_root, atomic_write_bytes
 from .export_options import export_preferences,is_system_message
 from .stats import session_report,rank_report,resolve_range,normalize_report
+from .report_export import render_report_html
 from .themes import ACCENT_IDS,palette,accent_choices
 from .archive_packaging import archive_files, public_options, update_options, export_options, package_folder, folder_sizes
 from .diagnostics import ConnectionProblem, environment
@@ -1506,6 +1507,7 @@ class Service:
                   'report':lambda:self.report(payload),
                   'report_rank':lambda:self.report_rank(payload),
                   'report_rebuild':lambda:self.report_rebuild(payload),
+                  'report_export':lambda:self.report_export(payload),
                   'settings':lambda:self.settings(payload)}
         if action not in handlers: raise ValueError('不支持的操作')
         if action in ('update_download','update_apply') and not getattr(self.online,'configured',False):
@@ -1579,6 +1581,39 @@ class Service:
                 except OSError:pass
         except OSError:pass
         return {'ok':True,'removed':removed,'report':dict(self.config['report'])}
+
+    def report_export(self,payload):
+        fmt=payload.get('format')
+        if fmt not in ('html','png'):raise ValueError('不支持的导出格式')
+        label=str(payload.get('range_label') or '全部时间')[:12]
+        name=safe_name(str(payload.get('name') or '聊天报告'))[:40] or '聊天报告'
+        folder=Path(self.config['export_dir'])/'聊天报告'
+        folder.mkdir(parents=True,exist_ok=True)
+        if fmt=='html':
+            data=self.report({'session':payload.get('session'),'name':name,
+                              'range':payload.get('range') or 'all',
+                              'include_system':payload.get('include_system')})
+            target=self._unused_report_file(folder,f'Moect-报告-{name}-{label}.html')
+            target.write_text(render_report_html(data,label),encoding='utf-8')
+        else:
+            raw=str(payload.get('data') or '')
+            if ',' in raw:raw=raw.split(',',1)[1]
+            try:blob=base64.b64decode(raw,validate=True)
+            except Exception:raise ValueError('图片数据无效') from None
+            if not blob or len(blob)>25*1024*1024:raise ValueError('图片数据无效或过大')
+            target=self._unused_report_file(folder,f'Moect-报告-{name}-{label}.png')
+            target.write_bytes(blob)
+        return {'ok':True,'path':str(target),'filename':target.name,'folder':str(folder)}
+
+    def _unused_report_file(self,folder,stem):
+        suffix='.html' if stem.endswith('.html') else '.png'
+        base=stem[:-len(suffix)]
+        candidate=folder/stem
+        index=1
+        while candidate.exists():
+            candidate=folder/f'{base}-{index}{suffix}'
+            index+=1
+        return candidate
 
     def shutdown(self):
         with self.lock:

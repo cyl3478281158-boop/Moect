@@ -97,7 +97,7 @@ export function Heatmap({ hours }: { hours: number[][] }) {
   return <div className="report-heatmap" role="img" aria-label="一周 24 小时聊天热力图">
     <div className="report-heatmap-hours">
       <span />
-      {[0, 3, 6, 9, 12, 15, 18, 21].map(hour => <span key={hour}>{hour}</span>)}
+      {Array.from({ length: 24 }, (_, hour) => <span key={hour}>{hour % 3 === 0 ? hour : ''}</span>)}
     </div>
     {grid.map((row, weekday) => <div className="report-heatmap-row" key={weekday}>
       <span className="report-heatmap-day">{WEEKDAYS[weekday]}</span>
