@@ -65,7 +65,7 @@ jobs:
           "path=$compiler" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           $language = Join-Path (Split-Path -Parent $compiler) 'Languages\ChineseSimplified.isl'
           if (-not (Test-Path -LiteralPath $language)) {
-            Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/ChineseSimplified.isl' -OutFile $language
+            Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/ChineseSimplified.isl' -OutFile $language
           }
 
       - name: Compile installer
