@@ -153,8 +153,22 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
   }
 
   const sectionProps = (key: string, label: string) => ({
-    onContextMenu: (event: MouseEvent<HTMLElement>) => { event.preventDefault(); hideSection(key, label) },
+    onContextMenu: (event: MouseEvent<HTMLElement>) => { event.preventDefault(); event.stopPropagation(); hideSection(key, label) },
   })
+
+  const hideItem = (key: string, label: string) => {
+    setHidden(list => (list.includes(key) ? list : [...list, key]))
+    toast.info(`已隐藏「${label}」`, {
+      description: '只隐藏这一项，重新打开报告后恢复',
+      action: { label: '撤销', onClick: () => setHidden(list => list.filter(item => item !== key)) },
+    })
+  }
+
+  const itemProps = (key: string, label: string) => ({
+    onContextMenu: (event: MouseEvent<HTMLElement>) => { event.preventDefault(); event.stopPropagation(); hideItem(key, label) },
+  })
+
+  const visible = (key: string) => !hidden.includes(key)
 
   const summary = report?.summary
   const empty = !!report && !report.summary.total
@@ -191,18 +205,20 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
         </div> : null}
 
         {!loading && !error && report && summary && !empty ? <>
-          {settings.show_overview && !hidden.includes('overview') ? <section className="report-section"
-            {...sectionProps('overview', report.is_group ? '群聊概况' : '关系概况')}>
+          {settings.show_overview && !hidden.includes('overview') && (
+            visible('overview:days') || visible('overview:total') || visible('overview:mine') || visible('overview:theirs')
+            || visible('overview:streak') || visible('overview:silence') || (settings.show_ratio && visible('overview:ratio')) || visible('overview:trend')
+          ) ? <section className="report-section" {...sectionProps('overview', report.is_group ? '群聊概况' : '关系概况')}>
             <h4>{report.is_group ? '群聊概况' : '关系概况'}</h4>
             <div className="report-grid report-grid-6">
-              <StatTile label={report.is_group ? '活跃天数' : '共同聊天天数'} value={formatNumber(summary.days)} hint={`认识 ${formatNumber(summary.span_days)} 天`} />
-              <StatTile label="消息总数" value={formatNumber(summary.total)} hint={`日均 ${summary.daily_average} 条`} />
-              <StatTile label="我发出的" value={formatNumber(summary.mine)} hint={formatPercent(summary.mine_ratio)} />
-              <StatTile label={report.is_group ? '其他成员发出' : '对方发出的'} value={formatNumber(summary.theirs)} hint={formatPercent(summary.theirs_ratio)} />
-              <StatTile label="最长连续聊天" value={`${formatNumber(summary.longest_streak)} 天`} hint={`覆盖率 ${formatPercent(summary.coverage)}`} />
-              <StatTile label="最长沉默" value={`${summary.longest_silence_days} 天`} hint={summary.first_time ? `始于 ${formatDate(summary.first_time)}` : undefined} />
+              {visible('overview:days') ? <StatTile {...itemProps('overview:days', '共同聊天天数')} label={report.is_group ? '活跃天数' : '共同聊天天数'} value={formatNumber(summary.days)} hint={`认识 ${formatNumber(summary.span_days)} 天`} /> : null}
+              {visible('overview:total') ? <StatTile {...itemProps('overview:total', '消息总数')} label="消息总数" value={formatNumber(summary.total)} hint={`日均 ${summary.daily_average} 条`} /> : null}
+              {visible('overview:mine') ? <StatTile {...itemProps('overview:mine', '我发出的')} label="我发出的" value={formatNumber(summary.mine)} hint={formatPercent(summary.mine_ratio)} /> : null}
+              {visible('overview:theirs') ? <StatTile {...itemProps('overview:theirs', report.is_group ? '其他成员发出' : '对方发出的')} label={report.is_group ? '其他成员发出' : '对方发出的'} value={formatNumber(summary.theirs)} hint={formatPercent(summary.theirs_ratio)} /> : null}
+              {visible('overview:streak') ? <StatTile {...itemProps('overview:streak', '最长连续聊天')} label="最长连续聊天" value={`${formatNumber(summary.longest_streak)} 天`} hint={`覆盖率 ${formatPercent(summary.coverage)}`} /> : null}
+              {visible('overview:silence') ? <StatTile {...itemProps('overview:silence', '最长沉默')} label="最长沉默" value={`${summary.longest_silence_days} 天`} hint={summary.first_time ? `始于 ${formatDate(summary.first_time)}` : undefined} /> : null}
             </div>
-            {settings.show_ratio ? <div className="report-ratio-row">
+            {settings.show_ratio && visible('overview:ratio') ? <div className="report-ratio-row" {...itemProps('overview:ratio', '消息占比')}>
               <Ring percent={summary.mine_ratio} label="我的消息占比" hint={`对方 ${formatPercent(summary.theirs_ratio)}`} />
               <div className="report-ratio-legend flex-1">
                 <span><i style={{ background: 'var(--primary)' }} />我 {formatNumber(summary.mine)} 条</span>
@@ -219,59 +235,69 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
                 <Sparkline values={report.daily.slice(-30).map(item => item.total)} width={140} height={38} />
               </div>
             </div> : null}
-            <div className="report-trend">
+            {visible('overview:trend') ? <div {...itemProps('overview:trend', '消息趋势')}>
               <TrendChart daily={report.daily} />
-            </div>
+            </div> : null}
           </section> : null}
 
-          {settings.show_rhythm && !hidden.includes('rhythm') ? <section className="report-section" {...sectionProps('rhythm', '节奏与习惯')}>
+          {settings.show_rhythm && !hidden.includes('rhythm') && (
+            visible('rhythm:heatmap') || visible('rhythm:latency') || visible('rhythm:quick') || visible('rhythm:initiator')
+            || visible('rhythm:burst') || visible('rhythm:latenight') || visible('rhythm:peak') || (report.is_group && visible('rhythm:senders'))
+          ) ? <section className="report-section" {...sectionProps('rhythm', '节奏与习惯')}>
             <h4>节奏与习惯</h4>
-            <Heatmap hours={report.heatmap} />
+            {visible('rhythm:heatmap') ? <Heatmap hours={report.heatmap} {...itemProps('rhythm:heatmap', '一周 24 小时分布')} /> : null}
             <div className="report-grid report-grid-6 mt-3">
-              <StatTile label="回复时延中位数" value={report.latency.samples ? formatDuration(report.latency.median) : '—'}
-                hint={report.latency.samples ? `90% 在 ${formatDuration(report.latency.p90)} 内` : '暂无可配对的对话'} />
-              <StatTile label="秒回率" value={formatPercent(report.latency.quick_rate)} hint="1 分钟内回复" />
-              <StatTile label="谁更常先开口" value={report.initiative.days ? (report.initiative.mine >= report.initiative.theirs ? '我' : '对方') : '—'}
-                hint={report.initiative.days ? `我 ${report.initiative.mine} 天 · ${report.is_group ? '其他成员' : '对方'} ${report.initiative.theirs} 天` : undefined} />
-              <StatTile long label="最长一次连聊" value={report.bursts.minutes ? formatDuration(report.bursts.minutes * 60) : '—'}
-                hint={report.bursts.messages ? `${formatNumber(report.bursts.messages)} 条消息` : undefined} />
-              <StatTile label="深夜聊天占比" value={formatPercent(summary.late_night_ratio)} hint="0 点至 6 点" />
-              <StatTile label="单日最高" value={`${formatNumber(summary.peak_day.count)} 条`} hint={summary.peak_day.day || '—'} />
+              {visible('rhythm:latency') ? <StatTile {...itemProps('rhythm:latency', '回复时延中位数')} label="回复时延中位数" value={report.latency.samples ? formatDuration(report.latency.median) : '—'}
+                hint={report.latency.samples ? `90% 在 ${formatDuration(report.latency.p90)} 内` : '暂无可配对的对话'} /> : null}
+              {visible('rhythm:quick') ? <StatTile {...itemProps('rhythm:quick', '秒回率')} label="秒回率" value={formatPercent(report.latency.quick_rate)} hint="1 分钟内回复" /> : null}
+              {visible('rhythm:initiator') ? <StatTile {...itemProps('rhythm:initiator', '谁更常先开口')} label="谁更常先开口" value={report.initiative.days ? (report.initiative.mine >= report.initiative.theirs ? '我' : '对方') : '—'}
+                hint={report.initiative.days ? `我 ${report.initiative.mine} 天 · ${report.is_group ? '其他成员' : '对方'} ${report.initiative.theirs} 天` : undefined} /> : null}
+              {visible('rhythm:burst') ? <StatTile {...itemProps('rhythm:burst', '最长一次连聊')} long label="最长一次连聊" value={report.bursts.minutes ? formatDuration(report.bursts.minutes * 60) : '—'}
+                hint={report.bursts.messages ? `${formatNumber(report.bursts.messages)} 条消息` : undefined} /> : null}
+              {visible('rhythm:latenight') ? <StatTile {...itemProps('rhythm:latenight', '深夜聊天占比')} label="深夜聊天占比" value={formatPercent(summary.late_night_ratio)} hint="0 点至 6 点" /> : null}
+              {visible('rhythm:peak') ? <StatTile {...itemProps('rhythm:peak', '单日最高')} label="单日最高" value={`${formatNumber(summary.peak_day.count)} 条`} hint={summary.peak_day.day || '—'} /> : null}
             </div>
-            {report.is_group ? <div className="mt-3">
+            {report.is_group && visible('rhythm:senders') ? <div className="mt-3" {...itemProps('rhythm:senders', '成员发言 TOP')}>
               <p className="text-[12px] text-muted-foreground mb-2">成员发言 TOP</p>
               <BarList items={report.senders.slice(0, 8).map(item => ({ label: item.mine ? `${item.name}（我）` : item.name, count: item.count }))}
                 total={report.summary.total} />
             </div> : null}
           </section> : null}
 
-          {settings.show_content && !hidden.includes('content') ? <section className="report-section" {...sectionProps('content', '内容画像')}>
+          {settings.show_content && !hidden.includes('content') && (
+            visible('content:media') || visible('content:voice') || visible('content:longest') || visible('content:types')
+            || (settings.show_phrases && report.phrases.length && visible('content:phrases'))
+            || (settings.show_phrases && report.longest.text && visible('content:quote'))
+          ) ? <section className="report-section" {...sectionProps('content', '内容画像')}>
             <h4>内容画像</h4>
             <div className="report-grid">
-              <StatTile label="图片 / 视频 / 表情" value={formatNumber(summary.media)} />
-              <StatTile long label="语音总时长" value={summary.voice_seconds ? formatDuration(summary.voice_seconds) : '—'} />
-              <StatTile long label="最长的一条消息" value={`${formatNumber(report.longest.length)} 字`} hint={report.longest.time ? formatDate(report.longest.time) : undefined} />
+              {visible('content:media') ? <StatTile {...itemProps('content:media', '图片 / 视频 / 表情')} label="图片 / 视频 / 表情" value={formatNumber(summary.media)} /> : null}
+              {visible('content:voice') ? <StatTile {...itemProps('content:voice', '语音总时长')} long label="语音总时长" value={summary.voice_seconds ? formatDuration(summary.voice_seconds) : '—'} /> : null}
+              {visible('content:longest') ? <StatTile {...itemProps('content:longest', '最长的一条消息')} long label="最长的一条消息" value={`${formatNumber(report.longest.length)} 字`} hint={report.longest.time ? formatDate(report.longest.time) : undefined} /> : null}
             </div>
-            <div className="mt-3"><BarList items={report.types.map(item => ({ label: item.label, count: item.count }))} total={summary.total} /></div>
-            {settings.show_phrases && report.phrases.length ? <div className="mt-3">
+            {visible('content:types') ? <div className="mt-3" {...itemProps('content:types', '消息类型')}><BarList items={report.types.map(item => ({ label: item.label, count: item.count }))} total={summary.total} /></div> : null}
+            {settings.show_phrases && report.phrases.length && visible('content:phrases') ? <div className="mt-3" {...itemProps('content:phrases', '常说口头禅')}>
               <p className="text-[12px] text-muted-foreground mb-2">常说口头禅</p>
               <div className="report-phrases">{report.phrases.map(item => <span className="report-phrase" key={item.text}>{item.text}<small>{item.count}</small></span>)}</div>
             </div> : null}
-            {settings.show_phrases && report.longest.text ? <blockquote className="report-quote">“{report.longest.text}”</blockquote> : null}
+            {settings.show_phrases && report.longest.text && visible('content:quote') ? <blockquote className="report-quote" {...itemProps('content:quote', '最长消息原文')}>“{report.longest.text}”</blockquote> : null}
           </section> : null}
 
-          {settings.show_milestones && !hidden.includes('milestones') ? <section className="report-section" {...sectionProps('milestones', '里程碑')}>
+          {settings.show_milestones && !hidden.includes('milestones') && (
+            visible('milestones:first') || visible('milestones:last') || report.milestones.some(item => visible(`milestones:item:${item.n}`))
+          ) ? <section className="report-section" {...sectionProps('milestones', '里程碑')}>
             <h4>里程碑</h4>
             <div className="report-milestones">
-              {report.milestones.map(item => <div className="report-milestone" key={item.n}>
+              {report.milestones.filter(item => visible(`milestones:item:${item.n}`)).map(item => <div className="report-milestone" key={item.n}
+                {...itemProps(`milestones:item:${item.n}`, `第 ${formatNumber(item.n)} 条`)}>
                 <b>第 {formatNumber(item.n)} 条</b><span>{formatDate(item.time)}</span>
               </div>)}
-              <div className="report-milestone"><b>{formatDate(summary.first_time)}</b><span>第一次聊天</span></div>
-              <div className="report-milestone"><b>{formatDate(summary.last_time)}</b><span>最近一次聊天</span></div>
+              {visible('milestones:first') ? <div className="report-milestone" {...itemProps('milestones:first', '第一次聊天')}><b>{formatDate(summary.first_time)}</b><span>第一次聊天</span></div> : null}
+              {visible('milestones:last') ? <div className="report-milestone" {...itemProps('milestones:last', '最近一次聊天')}><b>{formatDate(summary.last_time)}</b><span>最近一次聊天</span></div> : null}
             </div>
           </section> : null}
 
-          <p className="report-note">统计范围：{range === 'all' ? '全部本地记录' : RANGES.find(item => item.id === range)?.label}。数字来自已导出到本机的聊天归档，删除聊天或更换设备后可能变化。右键任一模块可暂时隐藏，重新打开报告后恢复。</p>
+          <p className="report-note">统计范围：{range === 'all' ? '全部本地记录' : RANGES.find(item => item.id === range)?.label}。数字来自已导出到本机的聊天归档，删除聊天或更换设备后可能变化。右键模块或任意一个指标可单独隐藏，重新打开报告后恢复。</p>
         </> : null}
       </div>
 

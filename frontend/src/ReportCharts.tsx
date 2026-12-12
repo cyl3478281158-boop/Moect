@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEventHandler, ReactNode } from 'react'
 
 export const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
 
@@ -33,8 +33,8 @@ export function formatPercent(value: number, digits = 0) {
   return `${(Number(value || 0) * 100).toFixed(digits)}%`
 }
 
-export function StatTile({ label, value, hint, long }: { label: string; value: ReactNode; hint?: ReactNode; long?: boolean }) {
-  return <div className={'report-tile' + (long ? ' report-tile-long' : '')}>
+export function StatTile({ label, value, hint, long, onContextMenu }: { label: string; value: ReactNode; hint?: ReactNode; long?: boolean; onContextMenu?: MouseEventHandler<HTMLDivElement> }) {
+  return <div className={'report-tile' + (long ? ' report-tile-long' : '')} onContextMenu={onContextMenu}>
     <span>{label}</span>
     <b>{value}</b>
     {hint ? <small>{hint}</small> : null}
@@ -57,7 +57,7 @@ export function Sparkline({ values, width = 96, height = 28 }: { values: number[
   </svg>
 }
 
-export function TrendChart({ daily }: { daily: { day: string; total: number }[] }) {
+export function TrendChart({ daily, onContextMenu }: { daily: { day: string; total: number }[]; onContextMenu?: MouseEventHandler<HTMLDivElement> }) {
   const source = (daily || []).filter(item => item && item.day)
   if (!source.length) return <p className="report-empty-line">这段时间还没有消息。</p>
   const step = Math.max(1, Math.ceil(source.length / 90))
@@ -71,7 +71,7 @@ export function TrendChart({ daily }: { daily: { day: string; total: number }[] 
     return { x, y, item }
   })
   const line = `M${coords.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' L')}`
-  return <div className="report-trend">
+  return <div className="report-trend" onContextMenu={onContextMenu}>
     <div className="report-trend-peak">峰值 {formatNumber(top)} 条</div>
     <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-label="每日消息趋势">
       <path d={`${line} L${width},${height} L0,${height} Z`} fill="currentColor" opacity={0.1} />
@@ -91,10 +91,10 @@ export function recentDelta(daily: { day: string; total: number }[] | undefined)
   return { recent, ratio: (recent - previous) / previous }
 }
 
-export function Heatmap({ hours }: { hours: number[][] }) {
+export function Heatmap({ hours, onContextMenu }: { hours: number[][]; onContextMenu?: MouseEventHandler<HTMLDivElement> }) {
   const grid = Array.isArray(hours) && hours.length === 7 ? hours : Array.from({ length: 7 }, () => Array(24).fill(0))
   const top = Math.max(1, ...grid.flat())
-  return <div className="report-heatmap" role="img" aria-label="一周 24 小时聊天热力图">
+  return <div className="report-heatmap" role="img" aria-label="一周 24 小时聊天热力图" onContextMenu={onContextMenu}>
     <div className="report-heatmap-hours">
       <span />
       {Array.from({ length: 24 }, (_, hour) => <span key={hour}>{hour % 3 === 0 ? hour : ''}</span>)}
@@ -110,11 +110,11 @@ export function Heatmap({ hours }: { hours: number[][] }) {
   </div>
 }
 
-export function BarList({ items, total }: { items: { label: string; count: number; hint?: string }[]; total?: number }) {
+export function BarList({ items, total, onContextMenu }: { items: { label: string; count: number; hint?: string }[]; total?: number; onContextMenu?: MouseEventHandler<HTMLDivElement> }) {
   const list = (items || []).filter(item => item && item.count > 0)
   const sum = total || list.reduce((acc, item) => acc + item.count, 0) || 1
   if (!list.length) return <p className="report-empty-line">暂无数据。</p>
-  return <div className="report-bars">{list.map((item, index) => <div className="report-bar-row" key={`${item.label}-${index}`}>
+  return <div className="report-bars" onContextMenu={onContextMenu}>{list.map((item, index) => <div className="report-bar-row" key={`${item.label}-${index}`}>
     <span className="report-bar-label">{item.label}</span>
     <span className="report-bar-track"><span className="report-bar-fill" style={{ width: `${Math.max(3, (item.count / sum) * 100)}%` }} /></span>
     <span className="report-bar-value">{formatNumber(item.count)}{item.hint ? <small>{item.hint}</small> : null}</span>

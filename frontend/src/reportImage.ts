@@ -48,9 +48,16 @@ function tile(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, la
   }
 }
 
+const MAX_PIXELS = 13_000_000 // 控制画布总像素，避免 PNG 过大
+const MAX_DATA_LENGTH = 14_000_000 // dataURL 字符上限（约 10.5MB PNG），超出自动降分辨率重绘
+
+function pickScale(width: number, height: number) {
+  const max = Math.sqrt(MAX_PIXELS / (width * height))
+  return Math.max(1, Math.min(2, Math.floor(max * 2) / 2))
+}
+
 export async function renderReportImage(report: SessionReport, rangeLabel: string): Promise<string | null> {
   try {
-    const scale = 2
     const width = 1080
     const margin = 44
     const content = width - margin * 2
@@ -66,6 +73,8 @@ export async function renderReportImage(report: SessionReport, rangeLabel: strin
     height += phrases.length ? 86 : 0
     height += milestones.length ? 116 : 0
     height += 90
+
+    const scale = pickScale(width, height)
 
     const canvas = document.createElement('canvas')
     canvas.width = width * scale
@@ -301,7 +310,20 @@ export async function renderReportImage(report: SessionReport, rangeLabel: strin
     ctx.font = `11px ${FONT}`
     ctx.fillText('由 Moect 在本机统计 · 数字来自已导出的聊天归档', margin, y + 24)
 
-    return canvas.toDataURL('image/png')
+    const dataUrl = canvas.toDataURL('image/png')
+    if (dataUrl.length <= MAX_DATA_LENGTH) return dataUrl
+    // 图片仍偏大：逐档降分辨率重绘（1x → 0.8x → 0.64x）
+    for (const factor of [1, 0.8, 0.64]) {
+      const retry = document.createElement('canvas')
+      retry.width = Math.max(1, Math.round(width * factor))
+      retry.height = Math.max(1, Math.round(height * factor))
+      const retryCtx = retry.getContext('2d')
+      if (!retryCtx) return null
+      retryCtx.drawImage(canvas, 0, 0, retry.width, retry.height)
+      const small = retry.toDataURL('image/png')
+      if (small.length <= MAX_DATA_LENGTH) return small
+    }
+    return null
   } catch {
     return null
   }

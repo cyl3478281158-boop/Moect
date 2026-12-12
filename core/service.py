@@ -1600,7 +1600,8 @@ class Service:
             if ',' in raw:raw=raw.split(',',1)[1]
             try:blob=base64.b64decode(raw,validate=True)
             except Exception:raise ValueError('图片数据无效') from None
-            if not blob or len(blob)>25*1024*1024:raise ValueError('图片数据无效或过大')
+            if not blob:raise ValueError('图片数据无效')
+            if len(blob)>60*1024*1024:raise ValueError('图片数据过大，请缩小统计范围或稍后重试')
             target=self._unused_report_file(folder,f'Moect-报告-{name}-{label}.png')
             target.write_bytes(blob)
         return {'ok':True,'path':str(target),'filename':target.name,'folder':str(folder)}
