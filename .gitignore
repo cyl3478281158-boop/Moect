@@ -29,3 +29,5 @@ signing-key.pem
 *private*.pem
 publisher-state/
 /ui-publisher/
+
+frontend/harness/

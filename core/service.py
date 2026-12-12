@@ -26,6 +26,7 @@ from .resources import BatchMediaIndex
 from .version import VERSION,APP_NAME,TUTORIAL_REVISION
 from .paths import app_data_root, atomic_write_bytes
 from .export_options import export_preferences,is_system_message
+from .stats import session_report,rank_report,resolve_range,normalize_report
 from .themes import ACCENT_IDS,palette,accent_choices
 from .archive_packaging import archive_files, public_options, update_options, export_options, package_folder, folder_sizes
 from .diagnostics import ConnectionProblem, environment
@@ -135,6 +136,7 @@ class Service:
             self.config['theme'] = 'light'
         if not isinstance(self.config.get('export_dir'), str) or not self.config['export_dir']:
             self.config['export_dir'] = str(Path.home()/'Documents'/APP_NAME/'exports')
+        self.config['report'] = normalize_report(self.config.get('report'))
         tasks = self.config.get('tasks')
         self.config['tasks'] = [task for task in tasks if isinstance(task, dict)
                                 and all(isinstance(task.get(key), str) for key in ('id', 'kind', 'status'))] if isinstance(tasks, list) else []
@@ -283,6 +285,7 @@ class Service:
             lib = self.library
             return {'version':VERSION, 'theme':self.config['theme'],
                     'online':self.online.status(),
+                    'report':dict(self.config['report']),
                     'session_sort':dict(self.config['session_sort']),
                     'last_export_available':bool(self.config['last_export_selections'].get(export_selection_key(lib))),
                     'accent':self.config['accent'],'accents':accent_choices(),'appearance':self.appearance(),
@@ -1298,6 +1301,9 @@ class Service:
             if 'storage_limit_help_hidden' in payload:self.config['storage_limit_help_hidden']=payload['storage_limit_help_hidden']
             if 'moments_timeline_help_hidden' in payload:self.config['moments_timeline_help_hidden']=payload['moments_timeline_help_hidden']
             if 'favorites_help_hidden' in payload:self.config['favorites_help_hidden']=payload['favorites_help_hidden']
+            if 'report' in payload:
+                if not isinstance(payload['report'],dict):raise ValueError('报告设置无效')
+                self.config['report']=normalize_report({**self.config['report'],**payload['report']})
             try:
                 self.save()
             except BaseException:
@@ -1497,9 +1503,82 @@ class Service:
                   'notice_read':lambda:self.online.notice_read(payload),
                   'online_image':lambda:self.online.image(payload),
                   'update_download':self.online.download_update,
+                  'report':lambda:self.report(payload),
+                  'report_rank':lambda:self.report_rank(payload),
+                  'report_rebuild':lambda:self.report_rebuild(payload),
                   'settings':lambda:self.settings(payload)}
         if action not in handlers: raise ValueError('不支持的操作')
+        if action in ('update_download','update_apply') and not getattr(self.online,'configured',False):
+            raise ValueError('在线更新已停用：当前为离线社交报告版。')
         return handlers[action]()
+
+    # -- 社交报告 ---------------------------------------------------------
+    def _report_signature(self):
+        lib=self.library or {}
+        value='|'.join(str(lib.get(key) or '') for key in ('root','assets_revision','media_revision'))
+        return hashlib.sha256(value.encode()).hexdigest()[:16]
+
+    def _report_cache(self,key,produce):
+        digest=hashlib.sha256(json.dumps(key,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:32]
+        path=self.root/'report-cache'/(digest+'.json')
+        hours=float(self.config['report'].get('cache_hours') or 0)
+        try:
+            if path.is_file() and hours>0 and time.time()-path.stat().st_mtime<hours*3600:
+                value=json.loads(path.read_text(encoding='utf-8'))
+                if isinstance(value,dict):value['cached']=True;return value
+        except (OSError,ValueError):pass
+        value=produce()
+        try:
+            path.parent.mkdir(parents=True,exist_ok=True)
+            atomic_write_bytes(path,json.dumps(value,ensure_ascii=False).encode('utf-8'))
+        except OSError:pass
+        return value
+
+    def _report_options(self,payload):
+        start,end=resolve_range(payload.get('range'),payload.get('start'),payload.get('end'))
+        system=self.config['report']['include_system']
+        if 'include_system' in payload:system=bool(payload['include_system'])
+        return start,end,system
+
+    def report(self,payload):
+        session=payload.get('session')
+        if not isinstance(session,str) or not session:raise ValueError('请选择要查看的会话')
+        start,end,system=self._report_options(payload)
+        options={'start':start,'end':end,'include_system':system,
+                 'include_content':bool(self.config['report'].get('show_content')),
+                 'name':str(payload.get('name') or '')[:80]}
+        def produce():
+            with self.read_archive() as archive:
+                if not archive.has_session(session):raise ValueError('会话不存在')
+                return session_report(archive,session,options)
+        key={'kind':'report','session':session,'start':start,'end':end,'system':system,
+             'content':options['include_content'],'revision':self._report_signature()}
+        return self._report_cache(key,produce)
+
+    def report_rank(self,payload):
+        start,end,system=self._report_options(payload)
+        options={'start':start,'end':end,'include_system':system,
+                 'kind':payload.get('kind') if payload.get('kind') in ('all','friend','group') else 'all',
+                 'sort':payload.get('sort') or self.config['report']['sort'],
+                 'top':payload.get('top') or self.config['report']['top'],
+                 'trend_days':payload.get('trend_days') or 30}
+        def produce():
+            with self.read_archive() as archive:
+                rows=[row for row in archive.sessions() if row.get('category') not in ('official','other')]
+                return rank_report(archive,rows,options)
+        key={'kind':'rank','start':start,'end':end,'system':system,
+             **{name:options[name] for name in ('kind','sort','top','trend_days')},
+             'revision':self._report_signature()}
+        return self._report_cache(key,produce)
+
+    def report_rebuild(self,payload=None):
+        removed=0
+        try:
+            for path in (self.root/'report-cache').glob('*.json'):
+                try:path.unlink();removed+=1
+                except OSError:pass
+        except OSError:pass
+        return {'ok':True,'removed':removed,'report':dict(self.config['report'])}
 
     def shutdown(self):
         with self.lock:

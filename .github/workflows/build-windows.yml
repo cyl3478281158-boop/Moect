@@ -1,0 +1,104 @@
+name: Build Windows installer
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install Python dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+
+      - name: Build application
+        run: python scripts/build.py
+
+      - name: Prepare WebView2 bootstrapper
+        run: |
+          New-Item -ItemType Directory -Force build-support | Out-Null
+          Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile 'build-support/MicrosoftEdgeWebview2Setup.exe'
+          $signature = Get-AuthenticodeSignature -LiteralPath 'build-support/MicrosoftEdgeWebview2Setup.exe'
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'WebView2 bootstrapper signature check failed.' }
+
+      - name: Locate Inno Setup
+        id: inno
+        run: |
+          $candidates = @(
+            (Join-Path $env:LOCALAPPDATA 'Programs\InnoSetup\ISCC.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
+          )
+          $compiler = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $compiler) { throw 'Inno Setup 6 was not found on the runner.' }
+          "path=$compiler" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          $language = Join-Path (Split-Path -Parent $compiler) 'Languages\ChineseSimplified.isl'
+          if (-not (Test-Path -LiteralPath $language)) {
+            Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/ChineseSimplified.isl' -OutFile $language
+          }
+
+      - name: Compile installer
+        run: |
+          & "${{ steps.inno.outputs.path }}" "/DAppVersion=1.5.0" "/O$env:GITHUB_WORKSPACE\dist" "scripts\installer\Moect.iss"
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
+
+      - name: Package portable archive
+        run: |
+          Compress-Archive -Path 'dist\Moect\*' -DestinationPath 'dist\Moect-1.5.0-portable-x64.zip' -Force
+          Get-ChildItem dist | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Moect-1.5.0-windows
+          path: |
+            dist/Moect-1.5.0-Setup-x64.exe
+            dist/Moect-1.5.0-portable-x64.zip
+          if-no-files-found: error
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.5.0
+          name: Moect 1.5.0 社交报告版
+          body: |
+            在 1.4.0 基础上增加本地社交统计：会话「报告」、侧栏「排行」与可自定义的报告设置。
+            云端更新与公告检查已关闭，可直接覆盖安装 1.4.0，原有配置与导出记录保留。
+
+            - Moect-1.5.0-Setup-x64.exe：安装版，覆盖安装
+            - Moect-1.5.0-portable-x64.zip：免安装版，解压运行
+          files: |
+            dist/Moect-1.5.0-Setup-x64.exe
+            dist/Moect-1.5.0-portable-x64.zip
+          fail_on_unmatched_files: true

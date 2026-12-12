@@ -16,12 +16,21 @@
 
 八种可记忆的主题色、深浅色外观与鸿蒙字体，以及熟悉的会话与任务布局。一次选择一个会话，或把多个会话一起保存下来。
 
-**[下载一键安装包](https://github.com/mofan6/Moect/releases/latest)** · **[使用指南](docs/usage.md)** · **[更新记录](CHANGELOG.md)** · **[反馈问题](https://github.com/mofan6/Moect/issues)**
+**[下载社交报告版安装包](https://github.com/cyl3478281158-boop/Moect/releases/latest)** · **[使用指南](docs/usage.md)** · **[更新记录](CHANGELOG.md)** · **[反馈问题](https://github.com/mofan6/Moect/issues)**
 
 [![最新版本](https://img.shields.io/github/v/release/mofan6/Moect?color=8771cf&labelColor=282333&style=flat-square)](https://github.com/mofan6/Moect/releases/latest)
 [![下载量](https://img.shields.io/github/downloads/mofan6/Moect/total?color=8771cf&labelColor=282333&style=flat-square)](https://github.com/mofan6/Moect/releases)
 [![系统](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-8771cf?labelColor=282333&style=flat-square)](docs/usage.md)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0-8771cf?labelColor=282333&style=flat-square)](LICENSE)
+
+## 社交报告版 1.5.0
+
+本分支在 1.4.0 的基础上增加本地社交统计，导出与归档功能保持不变：
+
+- 会话列表悬浮「报告」：共同聊天天数、消息总数、我与对方的占比、最长连续与最长沉默、24×7 聊天热力图、回复时延与秒回率、谁更常先开口、最长一次连聊、常说口头禅与里程碑。
+- 侧栏「排行」：按共同天数、消息总数、我发得最多、对方发得最多、互动最均衡、日均最活跃、最近活跃排序，支持表格与卡片视图、时间范围、会话类型和数量筛选。
+- 设置里的「报告」卡片：默认时间范围、排序、数量、视图、缓存时长，以及概况、节奏、内容、里程碑、占比、系统消息、口头禅等显示开关，可恢复默认或重建缓存。
+- 云端更新与公告检查已关闭，所有统计只读取本机归档。版本号 1.5.0，可直接覆盖安装 1.4.0，用户数据与导出记录保留。
 
 ## 1.4.0 更新
 

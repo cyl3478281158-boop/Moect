@@ -3,12 +3,14 @@ import {Check,FolderOpen,Palette,HelpCircle,Link2} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {StoragePage} from './StoragePage'
 import {ThemeToggleIcon} from './ThemeToggleIcon'
+import {ReportSettingsCard} from './ReportSettingsCard'
 
 type Props={state:any;changingAppearance:boolean;onTheme:(event:MouseEvent<HTMLButtonElement>)=>void;
   onAccent:(id:string)=>void;onAction:(action:string)=>void;onConnect:()=>void;
-  onImport:()=>void;onDemo:()=>void;onTutorial:()=>void;onStorageChanged:()=>Promise<any>;onError:(error:any)=>void}
+  onImport:()=>void;onDemo:()=>void;onTutorial:()=>void;onStorageChanged:()=>Promise<any>;onError:(error:any)=>void;
+  onReportSettings:(patch:any)=>void;onRebuildReport:()=>Promise<void>}
 
-export function SettingsPage({state,changingAppearance,onTheme,onAccent,onAction,onConnect,onImport,onDemo,onTutorial,onStorageChanged,onError}:Props){
+export function SettingsPage({state,changingAppearance,onTheme,onAccent,onAction,onConnect,onImport,onDemo,onTutorial,onStorageChanged,onError,onReportSettings,onRebuildReport}:Props){
   return <div className="page-shell settings-page">
     <header className="page-heading"><h2>设置</h2></header>
     <div className="settings-grid">
@@ -38,6 +40,7 @@ export function SettingsPage({state,changingAppearance,onTheme,onAccent,onAction
         </button>)}</div>
       </section>
       <StoragePage state={state} onChanged={onStorageChanged} onError={onError}/>
+      <ReportSettingsCard settings={state.report} onChange={onReportSettings} onRebuild={onRebuildReport}/>
       <section className="settings-card settings-help">
         <header className="settings-card-heading"><h3><HelpCircle/>使用帮助</h3></header>
         <div className="flex flex-wrap gap-2">

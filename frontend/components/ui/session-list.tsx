@@ -121,6 +121,7 @@ export interface SessionListProps {
   onRestoreLastExport?: () => Promise<boolean>
   onPreviewChat?: (id: string, event: React.SyntheticEvent<HTMLElement>) => void
   onExportChat?: (id: string, event: React.MouseEvent<HTMLElement>) => void
+  onReportChat?: (id: string, event: React.MouseEvent<HTMLElement>) => void
 }
 
 
@@ -143,6 +144,7 @@ function SessionListComponent({
   onRestoreLastExport,
   onPreviewChat,
   onExportChat,
+  onReportChat,
 }: SessionListProps) {
   const {
     search,
@@ -360,6 +362,16 @@ function SessionListComponent({
             </button>
             <button
               type="button"
+              className="inline-flex items-center justify-center h-7 px-3 text-[12px] font-medium text-primary bg-primary/10 hover:bg-primary/20 rounded-full transition-colors opacity-0 group-hover:opacity-100"
+              onClick={e => {
+                e.stopPropagation()
+                onReportChat?.(item.id, e)
+              }}
+            >
+              报告
+            </button>
+            <button
+              type="button"
               className="theme-control inline-flex items-center justify-center h-7 px-3 text-[12px] font-medium text-neutral-700 bg-white border border-black/5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:border-black/10 hover:bg-neutral-50 hover:text-neutral-900 rounded-full transition-colors"
               onClick={e => {
                 e.stopPropagation()
@@ -372,7 +384,7 @@ function SessionListComponent({
         )}
       </div>
     )
-  }, [batchMode, selectedItems, onToggleItem, onPreviewChat, onExportChat, handleRowClick])
+  }, [batchMode, selectedItems, onToggleItem, onPreviewChat, onExportChat, onReportChat, handleRowClick])
 
   return (
     <div className="space-y-0">
