@@ -13,6 +13,24 @@ import {
 } from '@/src/ReportCharts'
 import type { ReportRange, ReportSettings, SessionReport } from '@/types/report'
 
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    let ok = false
+    try { ok = document.execCommand('copy') } catch { ok = false }
+    area.remove()
+    return ok
+  }
+}
+
 const RANGES: { id: ReportRange; label: string }[] = [
   { id: 'all', label: '全部时间' },
   { id: '7d', label: '近 7 天' },
@@ -80,12 +98,9 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
       `认识 ${formatNumber(summary.span_days)} 天 · 最长连续 ${formatNumber(summary.longest_streak)} 天 · 日均 ${summary.daily_average} 条`,
       '—— 由 Moect 在本机统计',
     ]
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'))
-      toast.success('摘要已复制')
-    } catch {
-      toast.error('复制失败', { description: '当前环境不允许访问剪贴板' })
-    }
+    const text = lines.join('\n')
+    if (await copyText(text)) toast.success('摘要已复制')
+    else toast.error('复制失败', { description: '当前环境不允许访问剪贴板' })
   }
 
   const summary = report?.summary
