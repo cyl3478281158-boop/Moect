@@ -97,6 +97,8 @@ def render_report_html(report, range_label='全部时间', hidden=None):
         ('overview:theirs', '其他成员发出' if is_group else '对方发出的', _num(summary.get('theirs')), _pct(summary.get('theirs_ratio'))),
         ('overview:streak', '最长连续聊天', f'{_num(summary.get("longest_streak"))} 天', f'覆盖率 {_pct(summary.get("coverage"))}'),
         ('overview:silence', '最长沉默', f'{float(summary.get("longest_silence_days") or 0):g} 天', f'始于 {_date(summary.get("first_time"))}' if summary.get('first_time') else None),
+        ('overview:duration', '聊天总时长', _duration(summary.get('chat_seconds')), '30 分钟内的消息算同一轮，间隔计入'),
+        ('overview:daily', '平均每日聊天时长', _duration(summary.get('daily_chat_seconds')), '按聊天活跃天数平均'),
     ]
     tiles_html = ''.join(
         f'<div class="tile"><span>{escape(label)}</span><b>{escape(value)}</b>{f"<small>{escape(hint)}</small>" if hint else ""}</div>'

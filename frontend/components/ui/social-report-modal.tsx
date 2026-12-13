@@ -108,6 +108,7 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
       `最长一次连聊 ${report.bursts.minutes ? formatDuration(report.bursts.minutes * 60) : '—'}${report.bursts.messages ? `（${formatNumber(report.bursts.messages)} 条）` : ''}`,
       `图片/视频/表情 ${formatNumber(summary.media)} 个 · 语音 ${summary.voice_seconds ? formatDuration(summary.voice_seconds) : '—'}`,
       `单日最高 ${formatNumber(summary.peak_day.count)} 条${summary.peak_day.day ? `（${summary.peak_day.day}）` : ''} · 深夜聊天占比 ${formatPercent(summary.late_night_ratio)}`,
+      `聊天总时长 ${formatDuration(summary.chat_seconds)} · 平均每天 ${formatDuration(summary.daily_chat_seconds)}`,
       report.phrases.length ? `常说口头禅：${report.phrases.slice(0, 3).map(item => `${item.text}×${item.count}`).join('、')}` : '',
       `第一次聊天 ${formatDate(summary.first_time)} · 最近一次 ${formatDate(summary.last_time)}`,
       '—— 由 Moect 在本机统计',
@@ -200,7 +201,8 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
         {!loading && !error && report && summary && !empty ? <>
           {settings.show_overview && !hidden.includes('overview') && (
             visible('overview:days') || visible('overview:total') || visible('overview:mine') || visible('overview:theirs')
-            || visible('overview:streak') || visible('overview:silence') || (settings.show_ratio && visible('overview:ratio')) || visible('overview:trend')
+            || visible('overview:streak') || visible('overview:silence') || visible('overview:duration') || visible('overview:daily')
+            || (settings.show_ratio && visible('overview:ratio')) || visible('overview:trend')
           ) ? <section className="report-section" {...sectionProps('overview', report.is_group ? '群聊概况' : '关系概况')}>
             <h4>{report.is_group ? '群聊概况' : '关系概况'}</h4>
             <div className="report-grid report-grid-6">
@@ -210,6 +212,8 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
               {visible('overview:theirs') ? <StatTile {...itemProps('overview:theirs', report.is_group ? '其他成员发出' : '对方发出的')} label={report.is_group ? '其他成员发出' : '对方发出的'} value={formatNumber(summary.theirs)} hint={formatPercent(summary.theirs_ratio)} /> : null}
               {visible('overview:streak') ? <StatTile {...itemProps('overview:streak', '最长连续聊天')} label="最长连续聊天" value={`${formatNumber(summary.longest_streak)} 天`} hint={`覆盖率 ${formatPercent(summary.coverage)}`} /> : null}
               {visible('overview:silence') ? <StatTile {...itemProps('overview:silence', '最长沉默')} label="最长沉默" value={`${summary.longest_silence_days} 天`} hint={summary.first_time ? `始于 ${formatDate(summary.first_time)}` : undefined} /> : null}
+              {visible('overview:duration') ? <StatTile {...itemProps('overview:duration', '聊天总时长')} label="聊天总时长" value={formatDuration(summary.chat_seconds)} hint="30 分钟内的消息算同一轮，间隔计入" /> : null}
+              {visible('overview:daily') ? <StatTile {...itemProps('overview:daily', '平均每日聊天时长')} label="平均每日聊天时长" value={formatDuration(summary.daily_chat_seconds)} hint="按聊天活跃天数平均" /> : null}
             </div>
             {settings.show_ratio && visible('overview:ratio') ? <div className="report-ratio-row" {...itemProps('overview:ratio', '消息占比')}>
               <Ring percent={summary.mine_ratio} label="我的消息占比" hint={`对方 ${formatPercent(summary.theirs_ratio)}`} />

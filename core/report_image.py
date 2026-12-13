@@ -135,12 +135,31 @@ def render_report_image(report, range_label='全部时间', hidden=None):
     margin = 44
     content = width - margin * 2
 
-    height = 150 + 110 + 126 + 214 + 106 + 110
+    latency = report.get('latency') or {}
+    initiative = report.get('initiative') or {}
+    bursts = report.get('bursts') or {}
+    rhythm = [
+        ('rhythm:latency', '回复时延中位数', _duration(latency.get('median')) if latency.get('samples') else '—', f'90% 在 {_duration(latency.get("p90"))} 内' if latency.get('samples') else None),
+        ('rhythm:quick', '秒回率', _pct(latency.get('quick_rate')), '1 分钟内回复'),
+        ('rhythm:initiator', '谁更常先开口', ('我' if initiative.get('mine', 0) >= initiative.get('theirs', 0) else '对方') if initiative.get('turns') else '—', f'我 {initiative.get("mine", 0)} 次 · {"其他成员" if is_group else "对方"} {initiative.get("theirs", 0)} 次' if initiative.get('turns') else None),
+        ('rhythm:burst', '最长一次连聊', _duration(float(bursts.get('minutes') or 0) * 60) if bursts.get('minutes') else '—', f'{_num(bursts.get("messages"))} 条消息' if bursts.get('messages') else None),
+        ('rhythm:latenight', '深夜聊天占比', _pct(summary.get('late_night_ratio')), '0 点至 6 点'),
+        ('rhythm:peak', '单日最高', f'{_num((summary.get("peak_day") or {}).get("count"))} 条', (summary.get('peak_day') or {}).get('day') or None),
+    ]
+
+    height = 132 + 210 + 60
+    if not _hidden(hidden, 'overview:ratio'):
+        height += 126
+    if not _hidden(hidden, 'overview:trend'):
+        height += 214
+    if not _hidden(hidden, 'rhythm:heatmap'):
+        height += 244
+    if any(not _hidden(hidden, item[0]) for item in rhythm):
+        height += 106
     height += bool(types and not _hidden(hidden, 'content:types')) * (len(types) * 34 + 70)
     height += bool(phrases and not _hidden(hidden, 'content:phrases')) * 86
     if (milestones or summary.get('first_time')) and not _hidden(hidden, 'milestones'):
         height += 116
-    height += 80
 
     canvas = Image.new('RGBA', (width * S, height * S), PAGE)
     draw = ImageDraw.Draw(canvas)
@@ -151,7 +170,7 @@ def render_report_image(report, range_label='全部时间', hidden=None):
     meta = f'{range_label} · {"群聊" if is_group else "私聊"} · 生成于 {str(report.get("generated_at") or "").replace("T", " ")}'
     _text(draw, (margin + 18, 104), meta[:60], 13, MUTED)
 
-    # Summary tiles
+    # Summary tiles (6 + 2, two rows)
     y = 132
     gap = 12
     tile_width = (content - gap * 5) / 6
@@ -162,14 +181,17 @@ def render_report_image(report, range_label='全部时间', hidden=None):
         ('overview:theirs', '其他成员发出' if is_group else '对方发出的', _num(summary.get('theirs')), _pct(summary.get('theirs_ratio'))),
         ('overview:streak', '最长连续聊天', f'{_num(summary.get("longest_streak"))} 天', f'覆盖率 {_pct(summary.get("coverage"))}'),
         ('overview:silence', '最长沉默', f'{float(summary.get("longest_silence_days") or 0):g} 天', f'始于 {_date(summary.get("first_time"))}' if summary.get('first_time') else None),
+        ('overview:duration', '聊天总时长', _duration(summary.get('chat_seconds')), '30 分钟内的消息算同一轮，间隔计入'),
+        ('overview:daily', '平均每日聊天时长', _duration(summary.get('daily_chat_seconds')), '按聊天活跃天数平均'),
     ]
     visible_tiles = [t for t in tiles if not _hidden(hidden, t[0])]
     for index, item in enumerate(visible_tiles):
-        _tile(draw, margin + index * (tile_width + gap), y, tile_width, item[1], item[2], item[3])
+        row, col = divmod(index, 6)
+        _tile(draw, margin + col * (tile_width + gap), y + row * 104, tile_width, item[1], item[2], item[3])
+    y += 210
 
     # Ratio ring
     if not _hidden(hidden, 'overview:ratio'):
-        y += 106
         _card(draw, margin, y, content, 112)
         ring_x, ring_y, ring_r = margin + 58, y + 56, 30
         ratio = max(0.0, min(1.0, float(summary.get('mine_ratio') or 0)))
@@ -184,10 +206,10 @@ def render_report_image(report, range_label='全部时间', hidden=None):
         bar_x, bar_y, bar_w = margin + 124, y + 82, content - 170
         _rounded(draw, (bar_x, bar_y, bar_x + bar_w, bar_y + 10), 5, fill=(236, 231, 246, 255))
         _rounded(draw, (bar_x, bar_y, bar_x + max(8, bar_w * ratio), bar_y + 10), 5, fill=ACCENT)
+        y += 126
 
     # Trend
     if not _hidden(hidden, 'overview:trend'):
-        y += 126
         _card(draw, margin, y, content, 200)
         _text(draw, (margin + 22, y + 30), '消息趋势', 13, INK, bold=True)
         if daily:
@@ -212,10 +234,10 @@ def render_report_image(report, range_label='全部时间', hidden=None):
             _text(draw, (left, y + 188), str(points[0].get('day')), 11, MUTED)
             _text(draw, (right, y + 188), str(points[-1].get('day')), 11, MUTED, anchor='ra')
             _text(draw, (right, y + 30), f'峰值 {_num(top)} 条', 12, ACCENT, anchor='ra')
+        y += 214
 
     # Heatmap
     if not _hidden(hidden, 'rhythm:heatmap'):
-        y += 214
         _card(draw, margin, y, content, 230)
         _text(draw, (margin + 22, y + 30), '一周 24 小时聊天分布', 13, INK, bold=True)
         grid_left, grid_top = margin + 42, y + 52
@@ -236,28 +258,17 @@ def render_report_image(report, range_label='全部时间', hidden=None):
                 fill = (color[0], color[1], color[2], alpha)
                 _rounded(draw, (grid_left + hour * (cell_w + cell_gap), grid_top + weekday * (cell_h + cell_gap),
                                 grid_left + hour * (cell_w + cell_gap) + cell_w, grid_top + weekday * (cell_h + cell_gap) + cell_h), 3, fill=fill)
+        y += 244
 
     # Rhythm stats
-    latency = report.get('latency') or {}
-    initiative = report.get('initiative') or {}
-    bursts = report.get('bursts') or {}
-    rhythm = [
-        ('rhythm:latency', '回复时延中位数', _duration(latency.get('median')) if latency.get('samples') else '—', f'90% 在 {_duration(latency.get("p90"))} 内' if latency.get('samples') else None),
-        ('rhythm:quick', '秒回率', _pct(latency.get('quick_rate')), '1 分钟内回复'),
-        ('rhythm:initiator', '谁更常先开口', ('我' if initiative.get('mine', 0) >= initiative.get('theirs', 0) else '对方') if initiative.get('turns') else '—', f'我 {initiative.get("mine", 0)} 次 · {"其他成员" if is_group else "对方"} {initiative.get("theirs", 0)} 次' if initiative.get('turns') else None),
-        ('rhythm:burst', '最长一次连聊', _duration(float(bursts.get('minutes') or 0) * 60) if bursts.get('minutes') else '—', f'{_num(bursts.get("messages"))} 条消息' if bursts.get('messages') else None),
-        ('rhythm:latenight', '深夜聊天占比', _pct(summary.get('late_night_ratio')), '0 点至 6 点'),
-        ('rhythm:peak', '单日最高', f'{_num((summary.get("peak_day") or {}).get("count"))} 条', (summary.get('peak_day') or {}).get('day') or None),
-    ]
     visible_rhythm = [r for r in rhythm if not _hidden(hidden, r[0])]
     if visible_rhythm:
-        y += 244
         for index, item in enumerate(visible_rhythm):
             _tile(draw, margin + index * (tile_width + gap), y, tile_width, item[1], item[2], item[3])
+        y += 106
 
     # Content types
     if types and not _hidden(hidden, 'content:types'):
-        y += 106
         _card(draw, margin, y, content, len(types) * 34 + 56)
         _text(draw, (margin + 22, y + 30), '消息类型', 13, INK, bold=True)
         top_type = max(1, max(int(item.get('count') or 0) for item in types))

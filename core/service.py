@@ -1517,8 +1517,9 @@ class Service:
 
     # -- 社交报告 ---------------------------------------------------------
     def _report_signature(self):
+        from .version import VERSION
         lib=self.library or {}
-        value='|'.join(str(lib.get(key) or '') for key in ('root','assets_revision','media_revision'))
+        value='|'.join(str(lib.get(key) or '') for key in ('root','assets_revision','media_revision'))+'|stats_'+VERSION
         return hashlib.sha256(value.encode()).hexdigest()[:16]
 
     def _report_cache(self,key,produce):

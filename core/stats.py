@@ -19,7 +19,7 @@ from .export_options import is_system_message
 
 BEIJING_OFFSET = 8 * 3600
 DAY = 86400
-MILESTONES = (1, 100, 1000, 10000, 100000)
+MILESTONES = (1, 100, 1000, 1888, 5000, 9999, 10000, 100000)
 # A reply is only meaningful inside a conversation window; anything longer is
 # treated as "a new conversation" instead of a slow answer.
 REPLY_WINDOW = 12 * 3600
@@ -166,6 +166,8 @@ class _Accumulator:
         self.weekend = 0
         self.turn_first_mine = 0
         self.turn_first_total = 0
+        self.turn_start = None
+        self.chat_seconds = 0
         self.milestones = []
         self.longest = (0, '', 0)
         self.phrase_source = []
@@ -182,8 +184,12 @@ class _Accumulator:
         if self.first_time is None:
             self.first_time = timestamp
         self.last_time = timestamp
-        # A new conversation turn starts after half an hour of silence.
+        # A new conversation turn starts after half an hour of silence; time
+        # inside a turn (message gaps included) counts toward chat time.
         if self.previous_time is None or timestamp - self.previous_time > TURN_GAP:
+            if self.previous_time is not None:
+                self.chat_seconds += self.previous_time - self.turn_start
+            self.turn_start = timestamp
             self.turn_first_total += 1
             if mine:
                 self.turn_first_mine += 1
@@ -260,6 +266,8 @@ class _Accumulator:
 
     def finish(self, session, name, start, end):
         self._close_burst(self.previous_time)
+        if self.turn_start is not None and self.previous_time is not None:
+            self.chat_seconds += self.previous_time - self.turn_start
         ordered = sorted(self.days)
         longest_streak = current = 0
         previous = None
@@ -287,6 +295,8 @@ class _Accumulator:
                          'count': self.peak_day[1]},
             'daily_average': round(self.total / len(ordered), 2) if ordered else 0.0,
             'voice_seconds': self.voice_seconds, 'media': self.media,
+            'chat_seconds': self.chat_seconds,
+            'daily_chat_seconds': round(self.chat_seconds / len(ordered), 1) if ordered else 0.0,
             'late_night_ratio': round(self.late_night / self.total, 4) if self.total else 0.0,
             'weekend_ratio': round(self.weekend / self.total, 4) if self.total else 0.0,
         }

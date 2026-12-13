@@ -32,6 +32,8 @@ export interface ReportSummary {
   daily_average: number
   voice_seconds: number
   media: number
+  chat_seconds: number
+  daily_chat_seconds: number
   late_night_ratio: number
   weekend_ratio: number
 }
