@@ -104,7 +104,7 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
       `消息共 ${formatNumber(summary.total)} 条：我 ${formatNumber(summary.mine)} 条（${formatPercent(summary.mine_ratio)}）· ${report.is_group ? '其他成员' : '对方'} ${formatNumber(summary.theirs)} 条（${formatPercent(summary.theirs_ratio)}）`,
       `最长连续 ${formatNumber(summary.longest_streak)} 天 · 最长沉默 ${summary.longest_silence_days} 天 · 日均 ${summary.daily_average} 条`,
       `回复时延中位 ${report.latency.samples ? formatDuration(report.latency.median) : '—'} · 秒回率 ${formatPercent(report.latency.quick_rate)}`,
-      `${report.initiative.days ? `${first}更常先开口（我 ${report.initiative.mine} 天 · ${report.is_group ? '其他成员' : '对方'} ${report.initiative.theirs} 天）` : '暂无法判断谁更常先开口'}`,
+      `${report.initiative.turns ? `${first}更常先开口（我 ${report.initiative.mine} 次 · ${report.is_group ? '其他成员' : '对方'} ${report.initiative.theirs} 次）` : '暂无法判断谁更常先开口'}`,
       `最长一次连聊 ${report.bursts.minutes ? formatDuration(report.bursts.minutes * 60) : '—'}${report.bursts.messages ? `（${formatNumber(report.bursts.messages)} 条）` : ''}`,
       `图片/视频/表情 ${formatNumber(summary.media)} 个 · 语音 ${summary.voice_seconds ? formatDuration(summary.voice_seconds) : '—'}`,
       `单日最高 ${formatNumber(summary.peak_day.count)} 条${summary.peak_day.day ? `（${summary.peak_day.day}）` : ''} · 深夜聊天占比 ${formatPercent(summary.late_night_ratio)}`,
@@ -243,8 +243,8 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
               {visible('rhythm:latency') ? <StatTile {...itemProps('rhythm:latency', '回复时延中位数')} label="回复时延中位数" value={report.latency.samples ? formatDuration(report.latency.median) : '—'}
                 hint={report.latency.samples ? `90% 在 ${formatDuration(report.latency.p90)} 内` : '暂无可配对的对话'} /> : null}
               {visible('rhythm:quick') ? <StatTile {...itemProps('rhythm:quick', '秒回率')} label="秒回率" value={formatPercent(report.latency.quick_rate)} hint="1 分钟内回复" /> : null}
-              {visible('rhythm:initiator') ? <StatTile {...itemProps('rhythm:initiator', '谁更常先开口')} label="谁更常先开口" value={report.initiative.days ? (report.initiative.mine >= report.initiative.theirs ? '我' : '对方') : '—'}
-                hint={report.initiative.days ? `我 ${report.initiative.mine} 天 · ${report.is_group ? '其他成员' : '对方'} ${report.initiative.theirs} 天` : undefined} /> : null}
+              {visible('rhythm:initiator') ? <StatTile {...itemProps('rhythm:initiator', '谁更常先开口')} label="谁更常先开口" value={report.initiative.turns ? (report.initiative.mine >= report.initiative.theirs ? '我' : '对方') : '—'}
+                hint={report.initiative.turns ? `我 ${report.initiative.mine} 次 · ${report.is_group ? '其他成员' : '对方'} ${report.initiative.theirs} 次` : undefined} /> : null}
               {visible('rhythm:burst') ? <StatTile {...itemProps('rhythm:burst', '最长一次连聊')} long label="最长一次连聊" value={report.bursts.minutes ? formatDuration(report.bursts.minutes * 60) : '—'}
                 hint={report.bursts.messages ? `${formatNumber(report.bursts.messages)} 条消息` : undefined} /> : null}
               {visible('rhythm:latenight') ? <StatTile {...itemProps('rhythm:latenight', '深夜聊天占比')} label="深夜聊天占比" value={formatPercent(summary.late_night_ratio)} hint="0 点至 6 点" /> : null}

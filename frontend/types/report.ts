@@ -47,7 +47,7 @@ export interface SessionReport {
   types: { kind: string; label: string; count: number }[]
   senders: { name: string; count: number; mine: boolean }[]
   latency: { samples: number; median: number; p90: number; quick_rate: number }
-  initiative: { mine: number; theirs: number; days: number }
+  initiative: { mine: number; theirs: number; turns: number }
   bursts: { minutes: number; messages: number }
   milestones: { n: number; time: number }[]
   phrases: { text: string; count: number }[]

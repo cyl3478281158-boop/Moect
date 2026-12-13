@@ -244,7 +244,7 @@ def render_report_image(report, range_label='全部时间', hidden=None):
     rhythm = [
         ('rhythm:latency', '回复时延中位数', _duration(latency.get('median')) if latency.get('samples') else '—', f'90% 在 {_duration(latency.get("p90"))} 内' if latency.get('samples') else None),
         ('rhythm:quick', '秒回率', _pct(latency.get('quick_rate')), '1 分钟内回复'),
-        ('rhythm:initiator', '谁更常先开口', ('我' if initiative.get('mine', 0) >= initiative.get('theirs', 0) else '对方') if initiative.get('days') else '—', f'我 {initiative.get("mine", 0)} 天 · {"其他成员" if is_group else "对方"} {initiative.get("theirs", 0)} 天' if initiative.get('days') else None),
+        ('rhythm:initiator', '谁更常先开口', ('我' if initiative.get('mine', 0) >= initiative.get('theirs', 0) else '对方') if initiative.get('turns') else '—', f'我 {initiative.get("mine", 0)} 次 · {"其他成员" if is_group else "对方"} {initiative.get("theirs", 0)} 次' if initiative.get('turns') else None),
         ('rhythm:burst', '最长一次连聊', _duration(float(bursts.get('minutes') or 0) * 60) if bursts.get('minutes') else '—', f'{_num(bursts.get("messages"))} 条消息' if bursts.get('messages') else None),
         ('rhythm:latenight', '深夜聊天占比', _pct(summary.get('late_night_ratio')), '0 点至 6 点'),
         ('rhythm:peak', '单日最高', f'{_num((summary.get("peak_day") or {}).get("count"))} 条', (summary.get('peak_day') or {}).get('day') or None),

@@ -25,6 +25,9 @@ MILESTONES = (1, 100, 1000, 10000, 100000)
 REPLY_WINDOW = 12 * 3600
 QUICK_REPLY = 60
 BURST_GAP = 30 * 60
+# "Who starts a conversation" is measured per turn: a new turn begins after
+# this much silence, not on a calendar-day boundary.
+TURN_GAP = 30 * 60
 PHRASE_LIMIT = 20000
 PHRASE_MIN_COUNT = 3
 
@@ -161,8 +164,8 @@ class _Accumulator:
         self.media = 0
         self.late_night = 0
         self.weekend = 0
-        self.day_first_mine = 0
-        self.day_first_total = 0
+        self.turn_first_mine = 0
+        self.turn_first_total = 0
         self.milestones = []
         self.longest = (0, '', 0)
         self.phrase_source = []
@@ -179,13 +182,15 @@ class _Accumulator:
         if self.first_time is None:
             self.first_time = timestamp
         self.last_time = timestamp
+        # A new conversation turn starts after half an hour of silence.
+        if self.previous_time is None or timestamp - self.previous_time > TURN_GAP:
+            self.turn_first_total += 1
+            if mine:
+                self.turn_first_mine += 1
         day = _day_number(timestamp)
         entry = self.days.get(day)
         if entry is None:
             entry = self.days[day] = [0, 0, 0, mine]
-            self.day_first_total += 1
-            if mine:
-                self.day_first_mine += 1
         entry[0] += 1
         if mine:
             entry[1] += 1
@@ -298,8 +303,8 @@ class _Accumulator:
                 'p90': round(_percentile(self.latencies, 0.9), 1),
                 'quick_rate': round(self.quick_replies / len(self.latencies), 4) if self.latencies else 0.0,
             },
-            'initiative': {'mine': self.day_first_mine, 'theirs': self.day_first_total - self.day_first_mine,
-                           'days': self.day_first_total},
+            'initiative': {'mine': self.turn_first_mine, 'theirs': self.turn_first_total - self.turn_first_mine,
+                           'turns': self.turn_first_total},
             'bursts': {'minutes': round(self.longest_burst[0] / 60, 1), 'messages': self.longest_burst[1]},
             'milestones': self.milestones,
             'phrases': _phrase_counts(self.phrase_source) if self.include_content else [],

@@ -1,4 +1,4 @@
-VERSION = '1.5.3'
+VERSION = '1.5.4'
 # 社交报告版构建标记：用于区分本分支与上游发行版。
 BUILD_TAG = 'social'
 # Change only when a redesigned guide needs to be shown again.
