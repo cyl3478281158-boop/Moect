@@ -7,7 +7,7 @@ import { toast } from '@/components/ui/toast'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { RefreshCw, RotateCcw, Trophy } from 'lucide-react'
 import { call } from '@/src/native'
-import { Sparkline, formatDate, formatNumber } from '@/src/ReportCharts'
+import { Sparkline, formatDate, formatDuration, formatNumber } from '@/src/ReportCharts'
 import type { RankResult, RankRow, ReportRange, ReportSettings } from '@/types/report'
 
 const RANGE_LABEL: Record<string, string> = {
@@ -17,7 +17,7 @@ const SORTS = [
   { id: 'days', label: '共同天数' }, { id: 'total', label: '消息总数' },
   { id: 'mine', label: '我发得最多' }, { id: 'theirs', label: '对方发得最多' },
   { id: 'balance', label: '互动最均衡' }, { id: 'average', label: '日均最活跃' },
-  { id: 'recent', label: '最近活跃' },
+  { id: 'recent', label: '最近活跃' }, { id: 'duration', label: '聊天总时长' },
 ]
 const TOPS = [10, 20, 50, 100, 200]
 
@@ -28,7 +28,6 @@ interface Props {
 
 export function RankPage({ settings, onOpenReport }: Props) {
   const [range, setRange] = useState<ReportRange>(settings.range)
-  const [kind, setKind] = useState<'all' | 'friend' | 'group'>('all')
   const [sort, setSort] = useState(settings.sort)
   const [top, setTop] = useState(settings.top)
   const [view, setView] = useState<'table' | 'cards'>(settings.view)
@@ -41,7 +40,7 @@ export function RankPage({ settings, onOpenReport }: Props) {
     let current = true
     setLoading(true)
     setError('')
-    call('report_rank', { range, kind, sort, top, trend_days: 30 }).then(result => {
+    call('report_rank', { range, kind: 'friend', sort, top, trend_days: 30 }).then(result => {
       if (current) setData(result)
     }).catch(reason => {
       if (current) setError((reason as Error)?.message || '排行生成失败')
@@ -49,7 +48,7 @@ export function RankPage({ settings, onOpenReport }: Props) {
       if (current) setLoading(false)
     })
     return () => { current = false }
-  }, [range, kind, sort, top, nonce])
+  }, [range, sort, top, nonce])
 
   const rebuild = async () => {
     try {
@@ -88,11 +87,6 @@ export function RankPage({ settings, onOpenReport }: Props) {
           {['7d', '30d', '90d', 'year', 'all'].map(id => <option key={id} value={id}>{RANGE_LABEL[id]}</option>)}
         </select>
       </label>
-      <label>类型
-        <select className="rank-select" value={kind} onChange={event => setKind(event.target.value as 'all' | 'friend' | 'group')}>
-          <option value="all">全部会话</option><option value="friend">仅私聊</option><option value="group">仅群聊</option>
-        </select>
-      </label>
       <label>排序
         <select className="rank-select" value={sort} onChange={event => setSort(event.target.value)}>
           {SORTS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
@@ -124,9 +118,9 @@ export function RankPage({ settings, onOpenReport }: Props) {
     {view === 'table' && rows.length ? <div className="rank-table-wrap">
       <div className="rank-table">
         <div className="rank-head-row">
-          <span>排名</span><span>会话</span><span>{sort === 'days' ? '共同天数' : '活跃天数'}</span><span>消息总数</span><span>我发出</span><span>我 : 对方</span><span>最近活跃</span><span>近 30 天</span>
+          <span>排名</span><span>会话</span><span>{sort === 'days' ? '共同天数' : sort === 'duration' ? '聊天时长' : '活跃天数'}</span><span>消息总数</span><span>我发出</span><span>我 : 对方</span><span>最近活跃</span><span>近 30 天</span>
         </div>
-        {rows.map((row, index) => <RankTableRow key={row.username} row={row} index={index} onOpen={onOpenReport} />)}
+        {rows.map((row, index) => <RankTableRow key={row.username} row={row} index={index} sort={sort} onOpen={onOpenReport} />)}
       </div>
     </div> : null}
 
@@ -141,7 +135,7 @@ export function RankPage({ settings, onOpenReport }: Props) {
           </span>
           {row.is_group ? <span className="rank-badge">群聊</span> : null}
         </div>
-        <div className="rank-card-days">{formatNumber(row.days)}<small>天</small></div>
+        <div className="rank-card-days">{sort === 'duration' ? formatDuration(row.chat_seconds) : <>{formatNumber(row.days)}<small>天</small></>}</div>
         <div className="rank-card-foot">
           <span>{formatNumber(row.total)} 条 · 我 {formatNumber(row.mine)}</span>
           <Sparkline values={row.trend} width={72} height={22} />
@@ -149,11 +143,11 @@ export function RankPage({ settings, onOpenReport }: Props) {
       </button>)}
   </div> : null}
 
-    {rows.length ? <p className="report-note">排行只统计有聊天记录的会话，已排除公众号与系统会话。数字来自本机归档，不会上传。</p> : null}
+    {rows.length ? <p className="report-note">排行只统计私聊会话，已排除群聊、公众号与系统会话。数字来自本机归档，不会上传。</p> : null}
   </div>
 }
 
-function RankTableRow({ row, index, onOpen }: { row: RankRow; index: number; onOpen: Props['onOpenReport'] }) {
+function RankTableRow({ row, index, sort, onOpen }: { row: RankRow; index: number; sort: string; onOpen: Props['onOpenReport'] }) {
   const total = row.total || 1
   return <div className="rank-row" role="button" tabIndex={0}
     onClick={() => onOpen({ id: row.username, name: row.name, is_group: row.is_group })}
@@ -163,7 +157,7 @@ function RankTableRow({ row, index, onOpen }: { row: RankRow; index: number; onO
       <Avatar className="size-8 rounded-full"><AvatarImage src={row.avatar_url} alt={row.name} /><AvatarFallback className="text-[11px]">{row.name.charAt(0)}</AvatarFallback></Avatar>
       <span className="rank-name">{row.name}{row.is_group ? <small>群聊</small> : null}</span>
     </span>
-    <span className="rank-metric"><b>{formatNumber(row.days)}<i>天</i></b><small>日均 {row.average}</small></span>
+    <span className="rank-metric"><b>{sort === 'duration' ? formatDuration(row.chat_seconds) : `${formatNumber(row.days)}天`}</b><small>{sort === 'duration' ? `活跃 ${formatNumber(row.days)} 天` : `日均 ${row.average}`}</small></span>
     <span className="rank-metric"><b>{formatNumber(row.total)}<i>条</i></b></span>
     <span className="rank-metric"><b>{formatNumber(row.mine)}<i>条</i></b></span>
     <span className="rank-ratio" title={`我 ${formatNumber(row.mine)} 条，对方 ${formatNumber(row.theirs)} 条`}>

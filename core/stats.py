@@ -490,7 +490,36 @@ SORT_KEYS = {
     'balance': lambda row: (row['balance'], row['total']),
     'recent': lambda row: (row['last_time'] or 0, row['total']),
     'average': lambda row: (row['average'], row['total']),
+    'duration': lambda row: (row['chat_seconds'], row['total']),
 }
+
+
+def _chat_seconds(archive, username, start, end, include_system):
+    """Total in-turn time: gap > TURN_GAP starts a new turn; each turn counts
+    its first-to-last message span. Silence after the last message is excluded."""
+    options = {}
+    if start is not None:
+        options['start'] = start
+    if end is not None:
+        options['end'] = end
+    total = 0
+    turn_start = None
+    previous = None
+    for message in archive.messages(username, options):
+        if not include_system and is_system_message(message):
+            continue
+        timestamp = int(message.get('create_time') or 0)
+        if timestamp <= 0:
+            continue
+        if previous is not None and timestamp - previous > TURN_GAP:
+            total += previous - turn_start
+            turn_start = timestamp
+        if turn_start is None:
+            turn_start = timestamp
+        previous = timestamp
+    if turn_start is not None and previous is not None:
+        total += previous - turn_start
+    return total
 
 
 def rank_report(archive, sessions, options=None):
@@ -522,7 +551,7 @@ def rank_report(archive, sessions, options=None):
             continue
         days = counts['days']
         total = counts['total']
-        rows.append({
+        row = {
             'username': username,
             'name': session.get('display') or session.get('name') or username,
             'is_group': is_group,
@@ -532,8 +561,10 @@ def rank_report(archive, sessions, options=None):
             'balance': round(1 - abs(counts['mine'] - counts['theirs']) / total, 4),
             'average': round(total / days, 2) if days else 0.0,
             'first_time': counts['first_time'], 'last_time': counts['last_time'],
+            'chat_seconds': _chat_seconds(archive, username, start, end, include_system) if sort == 'duration' else 0,
             'trend': [],
-        })
+        }
+        rows.append(row)
     rows.sort(key=SORT_KEYS[sort], reverse=True)
     total_sessions = len(rows)
     rows = rows[:limit]
@@ -548,7 +579,7 @@ def rank_report(archive, sessions, options=None):
 
 
 REPORT_RANGES = ('7d', '30d', '90d', 'year', 'all', 'custom')
-REPORT_SORTS = ('days', 'total', 'mine', 'theirs', 'balance', 'recent', 'average')
+REPORT_SORTS = ('days', 'total', 'mine', 'theirs', 'balance', 'recent', 'average', 'duration')
 REPORT_VIEWS = ('table', 'cards')
 REPORT_DEFAULTS = {
     'range': '30d', 'sort': 'days', 'top': 50, 'view': 'table',

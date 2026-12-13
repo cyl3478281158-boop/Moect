@@ -212,7 +212,7 @@ export function SocialReportModal({ open, onOpenChange, chat, settings, triggerS
               {visible('overview:theirs') ? <StatTile {...itemProps('overview:theirs', report.is_group ? '其他成员发出' : '对方发出的')} label={report.is_group ? '其他成员发出' : '对方发出的'} value={formatNumber(summary.theirs)} hint={formatPercent(summary.theirs_ratio)} /> : null}
               {visible('overview:streak') ? <StatTile {...itemProps('overview:streak', '最长连续聊天')} label="最长连续聊天" value={`${formatNumber(summary.longest_streak)} 天`} hint={`覆盖率 ${formatPercent(summary.coverage)}`} /> : null}
               {visible('overview:silence') ? <StatTile {...itemProps('overview:silence', '最长沉默')} label="最长沉默" value={`${summary.longest_silence_days} 天`} hint={summary.first_time ? `始于 ${formatDate(summary.first_time)}` : undefined} /> : null}
-              {visible('overview:duration') ? <StatTile {...itemProps('overview:duration', '聊天总时长')} label="聊天总时长" value={formatDuration(summary.chat_seconds)} hint="30 分钟内的消息算同一轮，间隔计入" /> : null}
+              {visible('overview:duration') ? <StatTile {...itemProps('overview:duration', '聊天总时长')} label="聊天总时长" value={formatDuration(summary.chat_seconds)} /> : null}
               {visible('overview:daily') ? <StatTile {...itemProps('overview:daily', '平均每日聊天时长')} label="平均每日聊天时长" value={formatDuration(summary.daily_chat_seconds)} hint="按聊天活跃天数平均" /> : null}
             </div>
             {settings.show_ratio && visible('overview:ratio') ? <div className="report-ratio-row" {...itemProps('overview:ratio', '消息占比')}>

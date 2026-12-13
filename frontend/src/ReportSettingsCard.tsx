@@ -13,7 +13,7 @@ const SORTS = [
   { id: 'days', label: '共同天数' }, { id: 'total', label: '消息总数' },
   { id: 'mine', label: '我发得最多' }, { id: 'theirs', label: '对方发得最多' },
   { id: 'balance', label: '互动最均衡' }, { id: 'average', label: '日均最活跃' },
-  { id: 'recent', label: '最近活跃' },
+  { id: 'recent', label: '最近活跃' }, { id: 'duration', label: '聊天总时长' },
 ]
 const CACHE_HOURS = [[1, '1 小时'], [6, '6 小时'], [12, '12 小时'], [24, '1 天'], [168, '7 天']] as const
 
@@ -67,7 +67,7 @@ export function ReportSettingsCard({ settings, onChange, onRebuild }: Props) {
     <div className="report-switch-row"><span>内容画像<small>类型分布、语音时长、口头禅</small></span>
       <Switch checked={settings.show_content} onCheckedChange={value => onChange({ show_content: value })} aria-label="显示内容画像" />
     </div>
-    <div className="report-switch-row"><span>里程碑<small>第 1、100、1000 条消息的时间</small></span>
+    <div className="report-switch-row"><span>里程碑<small>第 1、100、1888、9999 条等节点的时间</small></span>
       <Switch checked={settings.show_milestones} onCheckedChange={value => onChange({ show_milestones: value })} aria-label="显示里程碑" />
     </div>
     <div className="report-switch-row"><span>口头禅与最长消息<small>展示具体聊天内容</small></span>

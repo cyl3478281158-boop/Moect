@@ -69,6 +69,7 @@ export interface RankRow {
   days: number
   balance: number
   average: number
+  chat_seconds: number
   first_time: number | null
   last_time: number | null
   trend: number[]
