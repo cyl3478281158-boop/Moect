@@ -93,6 +93,33 @@ class SessionReportTests(unittest.TestCase):
         self.assertEqual(hidden['phrases'], [])
         self.assertEqual(hidden['longest']['text'], '')
 
+    def test_extended_milestones(self):
+        base = stamp('2026-01-01 10:00:00')
+        rows = [message(base + index * 60, index % 2 == 0) for index in range(10005)]
+        report = stats.session_report(FakeArchive(rows), 'friend')
+        milestones = [item['n'] for item in report['milestones']]
+        for expected in (1, 100, 1000, 1888, 5000, 9999):
+            self.assertIn(expected, milestones)
+
+    def test_chat_duration_and_daily_average(self):
+        base = stamp('2026-01-01 10:00:00')
+        rows = [
+            message(base, True),
+            message(base + 600, False),
+            message(base + 4200, False),
+            message(base + 12600, True),
+            message(base + 19800, True),
+            message(base + 21600, False),
+            message(base + 23400, True),
+        ]
+        report = stats.session_report(FakeArchive(rows), 'friend')
+        summary = report['summary']
+        # 轮1: 0→600 计 600 秒；轮2: 4200 单条计 0 秒；
+        # 轮3: 12600 单条计 0 秒；轮4: 19800→23400 计 3600 秒（间隔恰 30 分钟仍算同轮）
+        self.assertEqual(summary['chat_seconds'], 4200)
+        self.assertEqual(summary['daily_chat_seconds'], 4200.0)
+        self.assertEqual(summary['days'], 1)
+
 
 class RankTests(unittest.TestCase):
     def setUp(self):
