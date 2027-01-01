@@ -5,6 +5,7 @@ import unittest
 from datetime import datetime
 
 from wx4 import WECHAT_TIME_ZONE
+from wx4.reader import _xml, _voice_length
 from core import stats
 
 
@@ -100,6 +101,18 @@ class SessionReportTests(unittest.TestCase):
         milestones = [item['n'] for item in report['milestones']]
         for expected in (1, 100, 1000, 1888, 5000, 9999):
             self.assertIn(expected, milestones)
+
+    def test_voice_length_is_parsed_from_voicemsg_attribute(self):
+        root = _xml('<msg><voicemsg voiceformat="4" voicelength="1176" length="1334"/></msg>')
+        self.assertEqual(_voice_length(root), '1176')
+        self.assertEqual(_voice_length(_xml('<msg><voicelength>3000</voicelength></msg>')), '3000')
+        self.assertEqual(_voice_length(None), '')
+
+    def test_voice_seconds_accepts_string_length(self):
+        rows = [message(stamp('2026-01-01 10:00:00'), True, kind='voice', extra={'voice_length': '65000'}),
+                message(stamp('2026-01-01 10:05:00'), False, kind='voice', extra={'voice_length': '30000'})]
+        report = stats.session_report(FakeArchive(rows), 'friend')
+        self.assertEqual(report['summary']['voice_seconds'], 95)
 
     def test_chat_duration_and_daily_average(self):
         base = stamp('2026-01-01 10:00:00')

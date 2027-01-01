@@ -219,7 +219,11 @@ class _Accumulator:
         if kind == 'voice':
             extra = message.get('extra') or {}
             length = extra.get('voice_length')
-            if isinstance(length, (int, float)) and length > 0:
+            try:
+                length = float(length) if length not in (None, '') else 0
+            except (TypeError, ValueError):
+                length = 0
+            if length > 0:
                 self.voice_seconds += int(length) // 1000
         sender = message.get('sender_wxid') or message.get('sender') or ''
         if sender:

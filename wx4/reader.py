@@ -128,6 +128,22 @@ def _xml(text: str):
         return None
 
 
+def _voice_length(root) -> str:
+    """语音时长（毫秒）。微信把 voicelength 写在 <voicemsg voicelength="1176"/> 属性上。"""
+    if root is None:
+        return ""
+    value = _txt(root, "voicelength").strip()
+    if value:
+        return value
+    for node in root.iter():
+        attrs = {name.lower(): val for name, val in (node.attrib or {}).items()}
+        for key in ('voicelength', 'voice_length'):
+            candidate = str(attrs.get(key) or '').strip()
+            if candidate:
+                return candidate
+    return ""
+
+
 def _txt(root, path, default="") -> str:
     """取文本。path 先按绝对路径找，找不到再按「任意深度」找。
 
@@ -685,7 +701,7 @@ class Wx4Data:
             out["text"] = "[视频]"
         elif mtype == 34:
             out["kind"] = "voice"
-            sec = _txt(root, "voicelength")
+            sec = _voice_length(root)
             out["extra"]["voice_length"] = sec
             dur = ""
             if sec.isdigit():
